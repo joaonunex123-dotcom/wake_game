@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08405a">
+<title>Controle — Wake</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#08405a;color:#fff;font:16px/1.4 system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.scr{position:fixed;inset:0;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))}
+#start{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
+h1{margin:0;font-size:32px}
+input{font:700 28px monospace;letter-spacing:.2em;text-align:center;width:220px;padding:10px;border-radius:12px;border:0;text-transform:uppercase;user-select:text;-webkit-user-select:text}
+button{font:700 17px system-ui;border:0;border-radius:999px;padding:12px 24px;background:#ffcf3a;color:#07202c;min-height:48px}
+button.sm{padding:6px 12px;font-size:13px;background:#ffffff22;color:#fff;min-height:40px}
+button.sm.on{background:#fff;color:#07202c}
+#pad{display:none;flex-direction:column;gap:8px}
+.bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:center}
+#st{font-weight:700;width:100%;text-align:center;padding:4px 10px;border-radius:10px;font-size:14px}
+#st.err{background:#ff5d4a}
+#wrap{flex:1;min-height:0;position:relative}
+svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflow:visible}
+.z{fill:transparent;stroke:#07202c22;stroke-width:1}
+.z.on{fill:#ffcf3acc}
+.lb{font:700 11px system-ui;fill:#07202c88;text-anchor:middle;pointer-events:none}
+#mode{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-weight:700;font-size:15px;pointer-events:none;text-shadow:0 2px 6px #000a}
+#flash{position:fixed;inset:0;background:#ffcf3a;opacity:0;pointer-events:none;transition:opacity .15s}
+#msg{min-height:1.4em;color:#ffcf3a;font-weight:600}
+</style>
+</head>
+<body>
+<div id="start" class="scr">
+  <h1>Wake · controle</h1>
+  <div>Código que aparece no computador</div>
+  <input id="code" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  <button id="go">Conectar</button>
+  <div id="msg"></div>
+  <div style="opacity:.8;max-width:360px;font-size:14px">Segure o celular deitado, em pé (topo = bico), tela pra cima. A prancha no jogo copia a posição dele em tudo: girar, inclinar, capotar.</div>
+</div>
+<div id="pad" class="scr">
+  <div id="st">Conectando…</div>
+  <div class="bar">
+    <button class="sm" id="cal">Calibrar</button>
+  </div>
+  <div id="wrap">
+    <!-- a prancha vista de cima: topo = nose, direita = toeside (rider regular) -->
+    <svg viewBox="-60 -170 120 340" id="board">
+      <defs><clipPath id="cl"><rect x="-50" y="-160" width="100" height="320" rx="50"/></clipPath></defs>
+      <rect x="-50" y="-160" width="100" height="320" rx="50" fill="#f4f4f4" stroke="#0b0f14" stroke-width="3"/>
+      <rect x="-5" y="-128" width="10" height="12" rx="3" fill="#ff5d4a" pointer-events="none"/>
+      <g clip-path="url(#cl)">
+        <rect class="z" data-g="nose" x="-50" y="-160" width="100" height="45"/>
+        <rect class="z" data-g="melon" x="-50" y="-115" width="50" height="95"/>
+        <rect class="z" data-g="mute" x="0" y="-115" width="50" height="95"/>
+        <rect class="z" data-g="stale" x="-50" y="-20" width="50" height="95"/>
+        <rect class="z" data-g="indy" x="0" y="-20" width="50" height="95"/>
+        <rect class="z" data-g="tailfish" x="-50" y="75" width="50" height="85"/>
+        <rect class="z" data-g="tail" x="0" y="75" width="50" height="85"/>
+      </g>
+      <rect x="-30" y="-70" width="60" height="20" rx="8" fill="#1d2733" pointer-events="none"/>
+      <rect x="-30" y="30" width="60" height="20" rx="8" fill="#1d2733" pointer-events="none"/>
+      <text class="lb" x="0" y="-136">NOSE</text>
+      <text class="lb" x="-25" y="-90">MELON</text><text class="lb" x="25" y="-90">MUTE</text>
+      <text class="lb" x="-25" y="10">STALE</text><text class="lb" x="25" y="10">INDY</text>
+      <text class="lb" x="-25" y="110">TAILFISH</text><text class="lb" x="25" y="110">TAIL</text>
+    </svg>
+    <div id="mode">Na água: toque = pop</div>
+  </div>
+</div>
+<div id="flash"></div>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const PREFIX='wk3d-cel-';
+$('code').value=decodeURIComponent(location.hash.slice(1)).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,5);
+
+let ori=null,pops=0,lastJ=0,sensor=false,yaw0=0,peer=null,conn=null,wl=null,air=false;
+const touches=new Map();
+// quaternions [x,y,z,w]
+const qm=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+const qa=(x,y,z,a)=>{const s=Math.sin(a/2);return[x*s,y*s,z*s,Math.cos(a/2)]};
+const D=Math.PI/180,QX90=qa(1,0,0,Math.PI/2),QXm90=qa(1,0,0,-Math.PI/2);
+const ang=()=>{const o=screen.orientation;return(o&&typeof o.angle==='number'?o.angle:(window.orientation||0))*D};
+addEventListener('deviceorientation',e=>{if(e.alpha==null||e.beta==null||e.gamma==null)return;sensor=true;ori=[e.alpha,e.beta,e.gamma]});
+// orientação do aparelho (W3C: Z·X·Y) → referencial do jogo (x direita, y cima, -z frente)
+function rawQ(){
+  if(!ori)return[0,0,0,1];
+  let q=qm(qm(qm(qa(0,0,1,ori[0]*D),qa(1,0,0,ori[1]*D)),qa(0,1,0,ori[2]*D)),qa(0,0,1,-ang()));
+  return qm(qm(QXm90,q),QX90);
+}
+const yawOf=q=>{const[x,y,z,w]=q;const fx=-(2*(x*z+w*y)),fz=-(1-2*(x*x+y*y));return Math.atan2(-fx,-fz)};
+function boardQ(){const q=rawQ();return qm(qa(0,1,0,-yaw0),q)}
+function calibrate(){yaw0=yawOf(rawQ())}
+addEventListener('devicemotion',e=>{
+  const a=e.acceleration,now=performance.now();
+  if(a&&a.z!=null&&Math.abs(a.z)>12&&now-lastJ>500)doPop(now);   // puxão = pop
+});
+function doPop(now){lastJ=now||performance.now();pops++;$('flash').style.opacity=.5;setTimeout(()=>$('flash').style.opacity=0,90)}
+const grabNow=()=>{let g='';for(const v of touches.values())if(v)g=v;return g};
+function tick(){
+  if(conn&&conn.open){const q=boardQ();try{conn.send({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:air?grabNow():''})}catch(x){}}
+}
+setInterval(tick,16);
+
+function st(t,bad){const el=$('st');el.textContent=t;el.className=bad?'err':''}
+function setAir(v){air=v;$('mode').textContent=v?'No ar: segure onde quer pegar':'Na água: toque = pop';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
+function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
+$('cal').onclick=calibrate;
+
+// toques: qualquer toque = pop; dedo parado numa zona no ar = grab
+const zoneAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.classList&&el.classList.contains('z')?el.dataset.g:''};
+function paint(){const g=air?grabNow():'';document.querySelectorAll('.z').forEach(z=>z.classList.toggle('on',!!g&&z.dataset.g===g))}
+$('wrap').addEventListener('pointerdown',e=>{e.preventDefault();doPop();touches.set(e.pointerId,zoneAt(e.clientX,e.clientY));paint()});
+$('wrap').addEventListener('pointermove',e=>{if(touches.has(e.pointerId)){touches.set(e.pointerId,zoneAt(e.clientX,e.clientY));paint()}});
+const lift=e=>{touches.delete(e.pointerId);paint()};
+$('wrap').addEventListener('pointerup',lift);$('wrap').addEventListener('pointercancel',lift);
+
+function connect(code){
+  if(typeof Peer==='undefined'){st('Conexão não carregou (sem internet?)',true);return}
+  st('Conectando…');
+  peer=new Peer();
+  peer.on('open',()=>{
+    conn=peer.connect(PREFIX+code,{reliable:false,serialization:'json'});
+    conn.on('open',()=>{st('Conectado · '+code);for(let i=0;i<3;i++)setTimeout(()=>{try{conn.send({t:'hello'})}catch(x){}},i*150);setTimeout(calibrate,400)});
+    conn.on('data',d=>{if(!d||d.t!=='fx')return;buzz(d.k);if(d.k==='air')setAir(true);else if(d.k==='land'||d.k==='crash'||d.k==='rail')setAir(false)});
+    conn.on('close',()=>st('Desconectado — recarregue',true));
+  });
+  peer.on('error',e=>st(e.type==='peer-unavailable'?'Código não encontrado. Confira no PC.':'Erro: '+e.type,true));
+}
+
+$('go').onclick=async()=>{
+  const code=$('code').value.trim().toUpperCase();
+  if(code.length<4){$('msg').textContent='Digite o código';return}
+  const perms=[];   // iOS: pedir permissão dos sensores dentro do toque
+  try{
+    if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)perms.push(DeviceMotionEvent.requestPermission());
+    if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission)perms.push(DeviceOrientationEvent.requestPermission());
+  }catch(x){}
+  const fs=document.documentElement.requestFullscreen?document.documentElement.requestFullscreen().catch(()=>{}):Promise.resolve();
+  let ok=true;try{const r=await Promise.all(perms);ok=r.every(x=>x==='granted')}catch(x){ok=false}
+  if(!ok){$('msg').textContent='Permissão dos sensores negada. Recarregue e aceite.';return}
+  try{await fs;await screen.orientation.lock('portrait-primary')}catch(x){}
+  try{wl=await navigator.wakeLock.request('screen')}catch(x){}
+  $('start').style.display='none';$('pad').style.display='flex';
+  connect(code);
+  setTimeout(()=>{if(!sensor)st(isSecureContext?'Sem leitura do giroscópio neste aparelho':'Sem giroscópio: abra por https://',true)},2500);
+};
+document.addEventListener('visibilitychange',async()=>{if(document.visibilityState==='visible'&&wl){try{wl=await navigator.wakeLock.request('screen')}catch(x){}}});
+}
+</script>
+</body>
+</html>
