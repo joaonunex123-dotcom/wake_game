@@ -313,9 +313,11 @@ function step(h){
     const Bw=(RS.B+BT.psi*R2D)*D2R,fx=Math.sin(Bw),fz=-Math.cos(Bw),rx=-fz,rz=fx,e=RS.e;
     const vl=P.v.x*fx+P.v.z*fz,vn=P.v.x*rx+P.v.z*rz,g=Math.min(1,Math.abs(e)/.45),ok=e*vn<=0;
     const flat=RS.st!=='ride',kN=flat?1.6:1.2+(ok?30:4)*g;
-    const fl=-(.3*vl+.009*vl*Math.abs(vl))-.2*g*vl;
+    const lat=-kN*vn;   // força lateral que a borda faz na água
+    const fl=-(.3*vl+.009*vl*Math.abs(vl))-.2*g*vl-.22*Math.abs(lat)*Math.sign(vl);   // cavar custa energia: quanto mais força de lado, mais freia
     if(!flat&&!ok&&Math.abs(e)>.42&&Math.abs(vn)>4.5){crash('pegou a borda');return}
-    P.v.x+=(F.x+fl*fx-kN*vn*rx)*h;P.v.z+=(F.z+fl*fz-kN*vn*rz)*h;
+    P.v.x+=(F.x+fl*fx+lat*rx)*h;P.v.z+=(F.z+fl*fz+lat*rz)*h;
+    limitSpeed(h);
     P.p.x+=P.v.x*h;P.p.z+=P.v.z*h;
     for(const o of objs)if(o.t!=='kick'){const[lx,lz]=obsLocal(o,P.p.x,P.p.z);
       if(Math.abs(lx)<o.hw&&lz>=0&&lz<o.L){if(P.p.y>o.h-.32){P.mode='rail';P.rail=o;P.railT={};fx('rail');return}crash('bateu no '+(o.t==='box'?'box':'rail'));return}}
@@ -325,11 +327,17 @@ function step(h){
     else{P.p.y=s;P.v.y=vs}
     if(sdLake(P.p.x,P.p.z)>-2){crash('bateu na margem');return}
   }else if(P.mode==='air'){
-    P.v.x+=F.x*.6*h;P.v.z+=F.z*.6*h;P.v.y+=(F.y-G)*h;
+    P.v.x+=F.x*.6*h;P.v.z+=F.z*.6*h;P.v.y+=(F.y-G)*h;limitSpeed(h);
     P.p.addScaledVector(P.v,h);P.airT+=h;if(IN.grab==='indy')P.grabT+=h;
     for(const o of objs)if(o.t!=='kick'&&P.v.y<0){const[lx,lz]=obsLocal(o,P.p.x,P.p.z);if(Math.abs(lx)<o.hw&&lz>=0&&lz<o.L&&P.p.y<=o.h+.08&&P.p.y>o.h-.35){P.mode='rail';P.rail=o;P.railT={};P.p.y=o.h;P.v.y=0;fx('rail');return}}
     const s=surf(P.p.x,P.p.z);if(P.p.y<=s&&P.v.y<0)land();
   }
+}
+// sem estilingada: velocidade máxima ~1,6x o barco e não dá pra passar do lado do barco pra frente
+function limitSpeed(h){
+  const sp=Math.hypot(P.v.x,P.v.z),mx=U*1.6;if(sp>mx){P.v.x*=mx/sp;P.v.z*=mx/sp}
+  const D=-((P.p.x-BT.x)*BT.fx+(P.p.z-BT.z)*BT.fz),ahead=P.v.x*BT.fx+P.v.z*BT.fz-U;
+  if(D<4&&ahead>0){const k=Math.min(1,h*6*(4-D)/4);P.v.x-=BT.fx*ahead*k;P.v.z-=BT.fz*ahead*k}
 }
 function o_kick(x,z){for(const o of objs)if(o.t==='kick'){const[lx,lz]=obsLocal(o,x,z);if(Math.abs(lx)<o.w/2+.3&&lz>-1&&lz<o.L+1)return true}return false}
 
@@ -355,6 +363,7 @@ const ph={on:false,seen:false,q:[0,0,0,1],g:'',p:null,last:-9};
 function phoneOut(boardHd,boardE,pitch){const sw=Math.abs(norm180(hOff))>90;IN.q.copy(boardQ(boardHd-hOff,sw?-boardE:boardE,sw?-pitch:pitch))}
 function gatherInput(dt){
   IN.grab='';
+  if(window.__force){phoneOut(window.__force.hd+hOff,window.__force.e,.04);return}
   if(DEMO){aiStep(dt);return}
   if(ph.on&&t-ph.last<.6){IN.q.set(ph.q[0],ph.q[1],ph.q[2],ph.q[3]).normalize();return}
   const kr=(K.ArrowRight?1:0)-(K.ArrowLeft?1:0);
@@ -813,7 +822,7 @@ setMode(MODE);
 if(CAP){
   window.__step=n=>{for(let i=0;i<n;i++)frame(1/30)};
   window.__title=(h,p)=>{$('tH').textContent=h||'';$('tP').textContent=p||'';$('title').classList.toggle('on',!!h)};
-  window.__state=()=>({hd:RS.B,psi:BT.psi*R2D,sr:hOff,aihd:ai.hd,t,mode:P.mode,score,st:ai.st,i:ai.i,x:P.p.x,y:P.p.y,vy:P.v.y,sp:Math.hypot(P.v.x,P.v.z),s:BT.s,segs:0,trick:$('tName').textContent+' '+$('tPts').textContent});
+  window.__state=()=>({D:-((P.p.x-BT.x)*BT.fx+(P.p.z-BT.z)*BT.fz),hd:RS.B,psi:BT.psi*R2D,sr:hOff,aihd:ai.hd,t,mode:P.mode,score,st:ai.st,i:ai.i,x:P.p.x,y:P.p.y,vy:P.v.y,sp:Math.hypot(P.v.x,P.v.z),s:BT.s,segs:0,trick:$('tName').textContent+' '+$('tPts').textContent});
   frame(1/30);
 }else{let last=performance.now(),ema=1/60,slowT=0,ql=0;
   const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;
