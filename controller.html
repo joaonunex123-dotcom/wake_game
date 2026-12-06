@@ -51,19 +51,10 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
       <defs><clipPath id="cl"><rect x="-50" y="-160" width="100" height="320" rx="50"/></clipPath></defs>
       <rect x="-50" y="-160" width="100" height="320" rx="50" fill="#f4f4f4" stroke="#0b0f14" stroke-width="3"/>
       <rect x="-5" y="-128" width="10" height="12" rx="3" fill="#ff5d4a" pointer-events="none"/>
-      <g clip-path="url(#cl)">
-        <rect class="z" id="zTop" data-g="nose" x="-50" y="-160" width="100" height="70"/>
-        <rect class="z" data-g="stale" x="-50" y="-90" width="50" height="180"/>
-        <rect class="z" data-g="indy" x="0" y="-90" width="50" height="180"/>
-        <rect class="z" id="zBot" data-g="tail" x="-50" y="90" width="100" height="70"/>
-      </g>
       <rect x="-30" y="-55" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
       <rect x="-30" y="37" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
-      <text class="lb big" id="lTop" x="0" y="-118">NOSE</text>
-      <text class="lb big" transform="translate(-25,0) rotate(-90)" y="5">STALEFISH</text>
-      <text class="lb big" transform="translate(25,0) rotate(90)" y="5">INDY</text>
-      <text class="lb big" id="lBot" x="0" y="132">TAIL</text>
-      <text class="lb" id="lSw" x="0" y="-2"></text>
+      <text class="lb big" x="0" y="-8">TOQUE</text><text class="lb big" x="0" y="10">= POP</text>
+      <text class="lb big" id="lSw" x="0" y="-100"></text>
     </svg>
     <div id="mode">Na água: toque = pop</div>
   </div>
@@ -105,8 +96,8 @@ function tick(){
 setInterval(tick,16);
 
 function st(t,bad){const el=$('st');el.textContent=t;el.className=bad?'err':''}
-function setSw(v){$('zTop').dataset.g=v?'tail':'nose';$('zBot').dataset.g=v?'nose':'tail';$('lTop').textContent=v?'TAIL':'NOSE';$('lBot').textContent=v?'NOSE':'TAIL';$('lSw').textContent=v?'SWITCH':''}
-function setAir(v){air=v;$('mode').textContent=v?'No ar: aponte pro lado (mais ângulo = mais giro) · segure um botão = grab':'Na água: toque = pop';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
+function setSw(v){$('lSw').textContent=v?'SWITCH':''}
+function setAir(v){air=v;$('mode').textContent=v?'No ar':'Toque = pop · aponte 70° = slide · 115° = 180';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
 function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
 $('cal').onclick=calibrate;
 $('pz').onclick=()=>{if(conn&&conn.open)try{conn.send({t:'pause'})}catch(x){}};

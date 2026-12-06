@@ -35,12 +35,12 @@ Só teclado — roda no Mac: `npx serve .` → `http://localhost:3000`
 ## Ajustes (topo do script e função step)
 `U` velocidade do barco · `ROPE` corda · `WH`/`FACE` marola · coeficientes em `step()`: 300 (empuxo), .12 (planeio), 1.3 (placa), 2.2 (quilhas) · pop = `P.v.y+=3.6` em `doPop()`.
 
-## Modos (v5)
-- **Lancha**: lago comprido e infinito, a lancha anda reto (sem curva).
-- **Cable park**: cabo aéreo com torres, corda vindo de cima, kickers, rail e box.
-- Troque pelo botão **Pausa** (na tela ou no celular), pelo lobby ou pela tecla **M**. **Esc** pausa.
-- Na água o celular comanda a prancha 1:1 (apontar + borda), relativo ao rumo da lancha/cabo.
-- **No ar**: aponte o celular pro lado em relação à posição do pulo — ~25° = 180, ~60° = 360, ~95° = 540, ~130° = 720. O maior ângulo vale (voltar não desfaz) e a prancha gira suave até lá. Inverts (backroll etc.) desligados por enquanto.
-- **Switch**: depois de um 180 você não precisa virar o celular; inclinar pra direita continua sendo a direita e o topo do celular continua sendo a ponta da frente.
-- **Grabs**: só 4 botões — Nose, Tail, Indy, Stalefish. Quando você está **switch**, Nose e Tail trocam de lugar no celular.
-- Qualidade gráfica cai sozinha se o PC não aguentar 45 fps.
+## Versão 6 — base de jogabilidade (de pouco em pouco)
+Só o básico, pra afinar antes de voltar com giros e grabs:
+- **Carving**: na água a prancha copia o celular. Girar aponta, inclinar pros lados dá borda. A prancha desliza fácil pra frente e só segura de lado com borda do lado certo.
+- **Toe air / Heel air**: cave contra a marola e dê o pop (toque ou puxão) na crista. Até 0,12 s antes = pop perfeito. O nome sai pela borda da cavada (Toeside/Heelside).
+- **Ollie**: pop no flat.
+- **Slide**: com a prancha reta (sem borda), aponte ~70° pro lado.
+- **Surface 180**: no slide, passe de ~115°; a prancha completa o 180 e, quando você volta o celular pro centro, já está switch (inclinar pra direita continua sendo direita).
+- No ar a prancha fica como saiu e nivela sozinha; só cai se pousar muito atravessado (> 70°).
+- Pausa (botão, Esc ou no celular) troca entre Lancha e Cable park.
