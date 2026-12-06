@@ -296,12 +296,12 @@ function step(h){
   boatUpd(BT.s+U*h);
   if(P.mode==='crash'){P.v.multiplyScalar(1-1.6*h);P.v.y=0;P.p.addScaledVector(P.v,h);P.p.y=surf(P.p.x,P.p.z)-.12;return}
   // corda: mola-amortecedor presa na torre/carrinho, só puxa esticada
-  F.set(0,0,0);
-  const dx=BT.x-P.p.x,dy=TOWH-(P.p.y+1),dz=BT.z-P.p.z,d=Math.hypot(dx,dy,dz)||1;P.T=0;
-  if(d>ROPE){const ux=dx/d,uy=dy/d,uz=dz/d,rate=-((P.v.x-BT.vx)*ux+P.v.y*uy+(P.v.z-BT.vz)*uz),T=Math.min(110,110*(d-ROPE)+16*rate);if(T>0){P.T=T;F.x=T*ux;F.y=T*uy*(MODE==='cable'?.6:.4);F.z=T*uz}}
+  F.set(0,0,0);P.T*=Math.exp(-h*6);
   if(P.mode==='rail'){
     const o=P.rail;let[lx,lz]=obsLocal(o,P.p.x,P.p.z);lx*=Math.max(0,1-h*14);
-    let va=P.v.x*o.fx+P.v.z*o.fz;va+=(F.x*o.fx+F.z*o.fz-.35*va)*h;lz+=va*h;
+    let va=P.v.x*o.fx+P.v.z*o.fz;va-=.35*va*h;
+    {const dx=BT.x-P.p.x,dz=BT.z-P.p.z,dh=Math.hypot(dx,dz),Lh=Math.sqrt(Math.max(1,ROPE*ROPE-(TOWH-o.h-1)**2));if(dh>=Lh)va=Math.max(va,BT.vx*o.fx+BT.vz*o.fz)}
+    lz+=va*h;
     P.p.set(o.x+o.rx*lx+o.fx*lz,o.h+.02,o.z+o.rz*lx+o.fz*lz);P.v.set(o.fx*va,0,o.fz*va);
     const a=norm90(RS.B-(o.psi-BT.psi)*R2D),nm=Math.abs(a)<25?'50-50':Math.abs(a)>60?(a>0?'Boardslide':'Back boardslide'):'Lipslide';
     P.railT[nm]=(P.railT[nm]||0)+h;
@@ -318,7 +318,7 @@ function step(h){
     if(!flat&&!ok&&Math.abs(e)>.42&&Math.abs(vn)>4.5){crash('pegou a borda');return}
     P.v.x+=(F.x+fl*fx+lat*rx)*h;P.v.z+=(F.z+fl*fz+lat*rz)*h;
     limitSpeed(h);
-    P.p.x+=P.v.x*h;P.p.z+=P.v.z*h;
+    P.p.x+=P.v.x*h;P.p.z+=P.v.z*h;ropeFix(h,false);
     for(const o of objs)if(o.t!=='kick'){const[lx,lz]=obsLocal(o,P.p.x,P.p.z);
       if(Math.abs(lx)<o.hw&&lz>=0&&lz<o.L){if(P.p.y>o.h-.32){P.mode='rail';P.rail=o;P.railT={};fx('rail');return}crash('bateu no '+(o.t==='box'?'box':'rail'));return}}
     // segue a superfície; se ela "cai" mais rápido que a gravidade (crista da marola, fim da rampa), decola
@@ -328,10 +328,20 @@ function step(h){
     if(sdLake(P.p.x,P.p.z)>-2){crash('bateu na margem');return}
   }else if(P.mode==='air'){
     P.v.x+=F.x*.6*h;P.v.z+=F.z*.6*h;P.v.y+=(F.y-G)*h;limitSpeed(h);
-    P.p.addScaledVector(P.v,h);P.airT+=h;if(IN.grab==='indy')P.grabT+=h;
+    P.p.addScaledVector(P.v,h);ropeFix(h,true);P.airT+=h;if(IN.grab==='indy')P.grabT+=h;
     for(const o of objs)if(o.t!=='kick'&&P.v.y<0){const[lx,lz]=obsLocal(o,P.p.x,P.p.z);if(Math.abs(lx)<o.hw&&lz>=0&&lz<o.L&&P.p.y<=o.h+.08&&P.p.y>o.h-.35){P.mode='rail';P.rail=o;P.railT={};P.p.y=o.h;P.v.y=0;fx('rail');return}}
     const s=surf(P.p.x,P.p.z);if(P.p.y<=s&&P.v.y<0)land();
   }
+}
+// corda inextensível: se passar do comprimento, puxa o rider de volta e tira a velocidade "pra fora" (relativa ao barco)
+function ropeFix(h,air){
+  const dx=BT.x-P.p.x,dz=BT.z-P.p.z,dy=TOWH-(P.p.y+1);let ux,uy,uz,ex;
+  if(air){const d=Math.hypot(dx,dy,dz)||1;if(d<=ROPE)return;ux=dx/d;uy=dy/d;uz=dz/d;ex=d-ROPE}
+  else{const dh=Math.hypot(dx,dz)||1,Lh=Math.sqrt(Math.max(1,ROPE*ROPE-dy*dy));if(dh<=Lh)return;ux=dx/dh;uy=0;uz=dz/dh;ex=dh-Lh}
+  P.p.x+=ux*ex;P.p.z+=uz*ex;if(air)P.p.y+=uy*ex;
+  const vr=(P.v.x-BT.vx)*ux+(P.v.z-BT.vz)*uz+(air?P.v.y*uy:0);
+  if(vr<0){P.v.x-=ux*vr;P.v.z-=uz*vr;if(air)P.v.y-=uy*vr*.5;P.T=Math.max(P.T,Math.min(110,-vr/h*.05))}
+  P.T=Math.max(P.T,25);
 }
 // sem estilingada: velocidade máxima ~1,6x o barco e não dá pra passar do lado do barco pra frente
 function limitSpeed(h){
@@ -365,7 +375,7 @@ function gatherInput(dt){
   IN.grab='';
   if(window.__force){phoneOut(window.__force.hd+hOff,window.__force.e,.04);return}
   if(DEMO){aiStep(dt);return}
-  if(ph.on&&t-ph.last<.6){IN.q.set(ph.q[0],ph.q[1],ph.q[2],ph.q[3]).normalize();return}
+  if(ph.on&&t-ph.last<.6){IN.q.set(ph.q[0],ph.q[1],ph.q[2],ph.q[3]).normalize();IN.grab=ph.g;return}
   const kr=(K.ArrowRight?1:0)-(K.ArrowLeft?1:0);
   if(kr)kb.hd=clamp(kb.hd+kr*140*dt,-140,140);else kb.hd-=Math.sign(kb.hd)*Math.min(Math.abs(kb.hd),100*dt);
   if(P.mode==='air'&&kr)kb.hd=clamp(kb.hd+kr*500*dt,-140,140);
@@ -594,7 +604,7 @@ function pose(dt){
   const air=P.mode==='air',g=air?IN.grab:'',gp0=GP[g],sw=air?P.sw:swNow,e=P.mode==='water'?edgeOf():0;
   const gp=gp0&&(sw?[gp0[0],gp0[1],-gp0[2],1-gp0[3]]:gp0);   // switch: o bico vira a rabeta e troca a mão
   // tweak visual da prancha durante o grab (cresce com o tempo segurando)
-  const tw=TW[g],hold=g?(P.grabs[g]||0):0,amt=Math.min(1,hold*3);
+  const tw=TW[g],hold=g?P.grabT:0,amt=Math.min(1,hold*3);
   eul.set(tw?tw[0]*amt*(sw?-1:1):0,0,tw?tw[1]*amt:0);tweakT.setFromEuler(eul);tweakQ.slerp(tweakT,1-Math.exp(-dt*12));
   deckG.quaternion.copy(tweakQ);deckG.position.copy(PIV).sub(T1.copy(PIV).applyQuaternion(tweakQ));
   // agachamento com mola: absorve pouso, prepara o pop, encolhe no ar e no grab
