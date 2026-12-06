@@ -1,6 +1,6 @@
 # Snow Castor — snowboard com o celular como prancha
 
-Jogo de snowboard em 3D (Three.js) no navegador do PC. O mapa é o Cerro Castor, em Ushuaia: a descida vai do cume (1057 m) até a base (195 m), passando por Gran Castor, Snowpark, bosque de lengas e Cota 480.
+Jogo de snowboard em 3D (Three.js) no navegador do PC. O mapa é o Cerro Castor, em Ushuaia: a descida vai do cume (1057 m) até a base (195 m), passando por Gran Castor, Snowpark, bosque de lengas e Cota 480. A pista é estreita (~22 m), sinuosa e tem barrancos dos lados, com bosque fechado e neve fofa logo na beira. São 20 rampas: 14 espalhadas pela pista e 6 no snowpark, que tem duas linhas.
 
 - `index.html` + `game.js`: o jogo (PC)
 - `controller.html`: o controle (celular, via QR code)
@@ -11,7 +11,7 @@ Segure o celular deitado, em pé (topo = bico), com a tela pra cima. Aponte pra 
 - **Apontar**: direção da prancha. Topo do celular apontando pra tela = morro abaixo.
 - **Inclinar pros lados**: borda. A prancha só segura de lado com borda; reta, ela derrapa.
 - **Toque rápido ou puxão pra cima**: pop.
-- **No ar**: aponte pro lado pra girar (volte ao centro e ele completa o 180/360). Incline forte pra fazer flip (Wildcat/Tamedog). Segure numa parte da prancha pra fazer grab (Nose, Tail, Indy, Stalefish). No switch, os botões trocam de lado.
+- **No ar**: aponte pro lado pra girar (volte ao centro e ele completa o 180/360). Incline forte (~26° além da borda da decolagem) pra fazer flip (Wildcat/Tamedog); passou de ~1/3 de volta, ele completa sozinho. Segure numa parte da prancha pra fazer grab (Nose, Tail, Indy, Stalefish). No switch, os botões trocam de lado.
 
 Teclado: ← → curva · ↓ freia · ↑ agacha · Espaço pop · no ar ← → giro, W/S flip, 1–4 grabs · R levanta · Esc pausa.
 

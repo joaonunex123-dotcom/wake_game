@@ -27,12 +27,14 @@ const PS0=-450,PL=new Float32Array(3600-PS0+1);let S_PEAK=0;
  const sc=862/(I[2760-PS0]-I[kp]);for(let k=0;k<PL.length;k++)PL[k]=1057-sc*(I[k]-I[kp]);S_PEAK=PS0+kp}
 function prof(s){const f=clamp(s-PS0,0,PL.length-1.001),i=Math.floor(f);return PL[i]+(PL[i+1]-PL[i])*(f-i)}
 function sOfAlt(h){for(let s=S_PEAK;s<3000;s+=1)if(prof(s)<=h)return s;return 2760}
-const cen=s=>55*Math.sin(s/430)+22*Math.sin(s/160+1.3);
-const cenD=s=>55/430*Math.cos(s/430)+22/160*Math.cos(s/160+1.3);
-const groomU=a=>1-sm(26,34,a);
+const cen=s=>60*Math.sin(s/200)+22*Math.sin(s/80+1.3)+20*Math.sin(s/530+.4);
+const cenD=s=>60/200*Math.cos(s/200)+22/80*Math.cos(s/80+1.3)+20/530*Math.cos(s/530+.4);
+const parkK=s=>sm(840,880,s)*sm(1240,1200,s);
+const pW=s=>11+13*parkK(s);              // meia-largura da pista (m): ~22 m de pista, ~48 m no snowpark
+const groomU=(a,s)=>{const w=pW(s);return 1-sm(w-1.5,w+2.5,a)};
 function baseH(x,z){
-  const s=-z,u=x-cen(s),a=Math.abs(u),g=groomU(a);
-  let h=prof(s)+22*(1-Math.cos(Math.min(a,700)/700*Math.PI));
+  const s=-z,u=x-cen(s),a=Math.abs(u),g=groomU(a,s),gw=pW(s)+6;
+  let h=prof(s)+22*(1-Math.cos(Math.min(a,700)/700*Math.PI))+(5.5-3*parkK(s))*(1-Math.exp(-(u/gw)*(u/gw)));
   h+=fbm(x*.011,z*.011)*(3.2+10*sm(70,420,a))*(1-.55*g);
   h+=vn(x*.045+3.1,z*.04)*(.25+.65*(1-g));
   h+=vn(x*.13,z*.11+5.5)*.3*(1-g);
@@ -43,15 +45,15 @@ function baseH(x,z){
 const farExtra=(x,z,a)=>a>600?ridged(x*.0011+3,z*.0011)*650*sm(600,1700,a):0;
 
 /* ---- rampas (kickers): perfil relativo ao terreno ---- */
-const KT={S:{h:1.3,L:5.5,gap:4,Ld:11,w:4.6,v:10.5},M:{h:2,L:7.5,gap:7,Ld:16,w:5.6,v:13},L:{h:2.8,L:10,gap:11,Ld:22,w:7,v:15}};
-const KICK=[[960,-9,'S'],[990,10,'S'],[1040,-9,'M'],[1090,10,'M'],[1140,-9,'L'],[1500,-5,'M'],[1780,8,'S'],[2050,0,'M'],[2350,-6,'S']]
-  .map(([s0,u0,t])=>{const k=Object.assign({s0,u0,t},KT[t]);k.park=s0>900&&s0<1200;if(!k.park)k.Ld*=1.8;k.Lr=k.park?k.Ld*1.2:6;k.end=k.L+k.gap+k.Ld+k.Lr;
+const KT={S:{h:1.5,L:5.4,gap:4,Ld:12,w:4.8,v:11},M:{h:2.3,L:7.6,gap:7,Ld:17,w:5.8,v:13.5},L:{h:3.1,L:10,gap:11,Ld:23,w:7.2,v:15.5}};
+const KICK=[[180,0,'S'],[330,1,'M'],[480,-1,'S'],[630,0,'M'],[780,1,'S'],[920,-9,'S'],[950,10,'S',1],[1000,-9,'M'],[1040,10,'M',1],[1100,-9,'L'],[1150,10,'L',1],[1320,0,'M'],[1460,1,'S'],[1610,0,'M'],[1760,-1,'L'],[1900,0,'S'],[2040,1,'M'],[2180,0,'S'],[2320,-1,'M'],[2460,0,'S']]
+  .map(([s0,u0,t,alt])=>{const k=Object.assign({s0,u0,t,alt:!!alt},KT[t]);k.park=s0>900&&s0<1200;k.Ld*=k.park?1.35:1.8;k.Lr=k.Ld*1.2;k.end=k.L+k.gap+k.Ld+k.Lr;
     const d=Math.hypot(cenD(s0),1);k.dx=cenD(s0)/d;k.dz=-1/d;k.ox=cen(s0)+u0;k.oz=-s0;return k});
 const kLoc=(k,x,z)=>{const X=x-k.ox,Z=z-k.oz;return[X*k.dx+Z*k.dz,-X*k.dz+Z*k.dx]};   // [ao longo, lateral (+ = direita)]
 const kWorld=(k,ls,uk)=>[k.ox+k.dx*ls-k.dz*uk,k.oz+k.dz*ls+k.dx*uk];
 function kprof(k,ls,uk){
   const aU=Math.abs(uk),hw=k.w/2;if(aU>hw+2.2||ls<0||ls>k.end)return 0;
-  const side=1-sm(hw-.8,hw+2.2,aU),deck=k.h*.8,dip=k.park?-k.h*.5:0;let r;
+  const side=1-sm(hw-.8,hw+2.2,aU),deck=k.h*.8,dip=-k.h*(k.park?.7:1);let r;
   if(ls<k.L){const t=ls/k.L;r=k.h*t*t}
   else if(ls<k.L+k.gap)r=deck;
   else if(ls<k.L+k.gap+k.Ld)r=mix(deck,dip,sm(0,1,(ls-k.L-k.gap)/k.Ld));
@@ -60,9 +62,9 @@ function kprof(k,ls,uk){
 }
 function kickH(x,z){const s=-z;let r=0;for(const k of KICK){if(s<k.s0-2||s>k.s0+k.end+4)continue;const[ls,uk]=kLoc(k,x,z);r+=kprof(k,ls,uk)}return r}
 const Hfull=(x,z)=>baseH(x,z)+kickH(x,z);
-function groomAt(x,z){const s=-z;let g=groomU(Math.abs(x-cen(s)));return g}
-function depthAt(x,z){const s=-z,g=groomAt(x,z);return .03+(1-g)*(.3+.17*sm(300,800,prof(s)))}
-const ZONES=[[-100,'Cumbre','1057 m · Cerro Castor'],[150,'Gran Castor','pista negra · 2500 m'],[880,'Snowpark','rampas pequena, média e grande'],[1260,'Bosque de lengas','fora da pista: neve fofa'],[0,'Cota 480','restaurante'],[2600,'Base','195 m']];
+function groomAt(x,z){const s=-z;return groomU(Math.abs(x-cen(s)),s)}
+function depthAt(x,z){const s=-z,g=groomAt(x,z);return .03+(1-g)*(.42+.18*sm(300,800,prof(s)))}
+const ZONES=[[-100,'Cumbre','1057 m · Cerro Castor'],[150,'Gran Castor','pista negra · 2500 m'],[880,'Snowpark','duas linhas de rampas'],[1260,'Bosque de lengas','fora da pista: neve fofa'],[0,'Cota 480','restaurante'],[2600,'Base','195 m']];
 const S_MID=sOfAlt(480);ZONES[4][0]=S_MID-40;ZONES.sort((a,b)=>a[0]-b[0]);
 
 /* ======================= renderer / céu / luz ======================= */
@@ -102,7 +104,7 @@ const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughn
 
 /* ======================= neve: material ======================= */
 const C=.25,PN=256;  // células do retalho detalhado (neve que afunda)
-const U={hTex:{value:null},orig:{value:new THREE.Vector2()},patch:{value:new THREE.Vector4(1e9,1e9,-1e9,-1e9)},sun:{value:sunDir}};
+const U={rider:{value:new THREE.Vector3()},hTex:{value:null},orig:{value:new THREE.Vector2()},patch:{value:new THREE.Vector4(1e9,1e9,-1e9,-1e9)},sun:{value:sunDir}};
 function snowMat(kind){
   const m=new THREE.MeshStandardMaterial({color:0xf4f7fb,roughness:.82,metalness:0,vertexColors:kind==='coarse'});
   m.onBeforeCompile=sh=>{
@@ -152,7 +154,7 @@ const US=[];{let u=-700;while(u<=700.01){US.push(u);const a=Math.abs(u);u+=a<40?
 const SR0=-380,SR1=3050,SSTEP=2,NR=Math.floor((SR1-SR0)/SSTEP)+1,NU=US.length;
 {
   const P=new Float32Array(NR*NU*3),G_=new Float32Array(NR*NU);
-  for(let r=0;r<NR;r++){const s=SR0+r*SSTEP,c=cen(s);for(let k=0;k<NU;k++){const x=c+US[k],z=-s,i=(r*NU+k)*3;P[i]=x;P[i+1]=baseH(x,z)-.06;P[i+2]=z;G_[r*NU+k]=groomU(Math.abs(US[k]))}}
+  for(let r=0;r<NR;r++){const s=SR0+r*SSTEP,c=cen(s);for(let k=0;k<NU;k++){const x=c+US[k],z=-s,i=(r*NU+k)*3;P[i]=x;P[i+1]=baseH(x,z)-.06;P[i+2]=z;G_[r*NU+k]=groomU(Math.abs(US[k]),s)}}
   const N=new Float32Array(NR*NU*3),COL=new Float32Array(NR*NU*3),a=new V3(),b=new V3(),n=new V3();
   for(let r=0;r<NR;r++)for(let k=0;k<NU;k++){
     const r0=Math.max(0,r-1),r1=Math.min(NR-1,r+1),k0=Math.max(0,k-1),k1=Math.min(NU-1,k+1);
@@ -162,7 +164,7 @@ const SR0=-380,SR1=3050,SSTEP=2,NR=Math.floor((SR1-SR0)/SSTEP)+1,NU=US.length;
     n.crossVectors(b,a).normalize();if(n.y<0)n.negate();
     const i=I(r,k);N[i]=n.x;N[i+1]=n.y;N[i+2]=n.z;
     const rock=sm(.82,.62,n.y)*(.75+.25*vn(P[i]*.05,P[i+2]*.05)),alt=P[i+1],au=Math.abs(US[k]);
-    const forest=sm(36,70,au)*sm(700,600,alt)*.06+sm(300,380,au)*sm(680,580,alt)*(.5+.25*vn(P[i]*.01,P[i+2]*.01));
+    const forest=sm(16,40,au)*sm(1000,930,alt)*.07+sm(220,320,au)*sm(980,900,alt)*(.5+.25*vn(P[i]*.01,P[i+2]*.01));
     let cr=1-forest*.66,cg=1-forest*.7,cb=1-forest*.68;
     cr=mix(cr,.22,rock);cg=mix(cg,.21,rock);cb=mix(cb,.22,rock);
     COL[i]=cr;COL[i+1]=cg;COL[i+2]=cb;
@@ -283,28 +285,38 @@ function crossGeo(){const a=new THREE.PlaneGeometry(1,1);a.translate(0,.5,0);con
   g.setAttribute('position',new THREE.Float32BufferAttribute(pa,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   g.setAttribute('normal',new THREE.Float32BufferAttribute(new Array(pa.length/3).fill(0).flatMap(()=>[0,1,0]),3));
   g.setIndex([0,2,1,2,3,1,4,6,5,6,7,5]);return g}
-const TREES=new Map(),TCELL=6.5;const tKey=(r,c)=>r*1000+c;
+const TREES=new Map(),TCELL=5;const tKey=(r,c)=>r*1000+c;
 {
   const list={lenga:[],guindo:[]};
   const lifts=[[S_MID,2860,48],[900,-40,-52]];
   for(let s=-60;s<3020;s+=TCELL)for(let u=-340;u<340;u+=TCELL){
-    const ss=s+rnd()*TCELL*.9,uu=u+rnd()*TCELL*.9,a=Math.abs(uu),alt=prof(ss);
-    let d=sm(35,58,a)*sm(690,610,alt)*(1-.6*sm(250,340,a));
-    if(alt>600&&alt<690)d*=.5;
+    const ss=s+rnd()*TCELL*.9,uu=u+rnd()*TCELL*.9,a=Math.abs(uu),alt=prof(ss),w=pW(ss);
+    let d=sm(w+2.5,w+11,a)*sm(1000,930,alt)*(1-.75*sm(200,300,a))*(.75+.25*sm(-.3,.3,vn(ss*.02,uu*.02)));
+    if(alt>920)d*=.6;
     for(const[s0,s1,lu]of lifts)if(ss>Math.min(s0,s1)-10&&ss<Math.max(s0,s1)+10&&Math.abs(uu-lu)<7)d=0;
     if(ss>2700&&a<130)d*=.25;
     if(Math.abs(ss-S_MID)<45&&Math.abs(uu+52)<32)d=0;
-    if(rnd()>d*.85)continue;
+    if(rnd()>d*.95)continue;
     const x=cen(ss)+uu,z=-ss,kind=rnd()<.24?'guindo':'lenga',h=kind==='lenga'?7+rnd()*7:6+rnd()*6;
     list[kind].push([x,baseH(x,z)-.4,z,h,rnd()*Math.PI]);
     TREES.set(tKey(Math.floor((ss+100)/TCELL),Math.floor((uu+340)/TCELL)),{x,z});
   }
-  // arbustos baixos acima da linha das árvores (krummholz)
-  for(let i=0;i<500;i++){const ss=-40+rnd()*900,uu=(rnd()<.5?-1:1)*(38+rnd()*200),x=cen(ss)+uu,z=-ss;if(prof(ss)<640)continue;list.lenga.push([x,baseH(x,z)-.2,z,1.2+rnd()*1.5,rnd()*Math.PI])}
+  // arbustos e lengas novinhas: krummholz no alto e sub-bosque na beira da pista (não derrubam)
+  for(let i=0;i<1400;i++){const ss=-40+rnd()*700,uu=(rnd()<.5?-1:1)*(pW(ss)+3+rnd()*160),x=cen(ss)+uu,z=-ss;list.lenga.push([x,baseH(x,z)-.2,z,1.1+rnd()*1.7,rnd()*Math.PI])}
+  for(let i=0;i<9000;i++){const ss=-20+rnd()*2900,w=pW(ss),uu=(rnd()<.5?-1:1)*(w+1.5+Math.pow(rnd(),2)*90),x=cen(ss)+uu,z=-ss;if(prof(ss)>1000)continue;
+    if(KICK.some(k=>Math.abs(ss-k.s0-k.end/2)<k.end/2+3&&Math.abs(uu-k.u0)<k.w/2+3))continue;list[rnd()<.2?'guindo':'lenga'].push([x,baseH(x,z)-.15,z,1.3+rnd()*2.6,rnd()*Math.PI])}
   const geo=crossGeo(),M4=new THREE.Matrix4(),qq=new Qt(),sc=new V3();
   for(const kind of['lenga','guindo']){
     const tex=treeTex(kind),L=list[kind];
     const m=new THREE.MeshStandardMaterial({map:tex,alphaTest:.42,side:THREE.DoubleSide,roughness:.95,alphaToCoverage:true});
+    // árvores entre a câmera e o rider ficam transparentes (pontilhado), pra não esconder o boneco no bosque
+    m.onBeforeCompile=sh=>{sh.uniforms.uRider=U.rider;
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;').replace('#include <project_vertex>','#include <project_vertex>\nvWP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;uniform vec3 uRider;').replace('void main() {',`void main() {
+{vec3 ab=uRider-cameraPosition;float t=clamp(dot(vWP-cameraPosition,ab)/dot(ab,ab),0.,1.);float d=length(vWP-cameraPosition-ab*t);
+ float f=max((1.-smoothstep(1.,2.2,d))*step(t,.93),1.-smoothstep(2.5,4.5,length(vWP-cameraPosition)));
+ if(f>.01&&fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453)<f*.85)discard;}`)};
+    m.customProgramCacheKey=()=>'tree-fade';
     const im=new THREE.InstancedMesh(geo,m,L.length);im.castShadow=true;im.receiveShadow=false;
     im.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:tex,alphaTest:.42});
     const col=new THREE.Color();
@@ -366,9 +378,9 @@ function sign(x,z,txt,sub,rot,w=4){const c=document.createElement('canvas');c.wi
   // balizas da pista (laranja) e lanças de neve
   const pg=new THREE.CylinderGeometry(.035,.035,1.6,5),pm=mat(0xff6a1a),lg=new THREE.CylinderGeometry(.06,.09,7,6),lm=mat(0x9aa4ad,{metalness:.5});
   const cntB=Math.floor(3000/30)*2,ib=new THREE.InstancedMesh(pg,pm,cntB),M4=new THREE.Matrix4();let n=0;
-  for(let s=-50;s<2950&&n<cntB-1;s+=30)for(const sd of[-1,1]){const x=cen(s)+sd*31.5,z=-s;M4.makeTranslation(x,baseH(x,z)+.6,z);ib.setMatrixAt(n++,M4)}
+  for(let s=-50;s<2950&&n<cntB-1;s+=30)for(const sd of[-1,1]){const x=cen(s)+sd*(pW(s)+.8),z=-s;M4.makeTranslation(x,baseH(x,z)+.6,z);ib.setMatrixAt(n++,M4)}
   ib.count=n;scene.add(ib);
-  for(let s=S_MID-200;s<2800;s+=90){const sd=(s/90|0)%2?1:-1,x=cen(s)+sd*30,z=-s,l=new THREE.Mesh(lg,lm);l.position.set(x,baseH(x,z)+3.2,z);l.rotation.z=sd*.25;scene.add(l)}
+  for(let s=S_MID-200;s<2800;s+=90){const sd=(s/90|0)%2?1:-1,x=cen(s)+sd*(pW(s)+1.5),z=-s,l=new THREE.Mesh(lg,lm);l.position.set(x,baseH(x,z)+3.2,z);l.rotation.z=sd*.25;scene.add(l)}
   // pedras perto das cristas
   const rg=new THREE.DodecahedronGeometry(1,0),rm=mat(0x4a4744,{roughness:1}),ir=new THREE.InstancedMesh(rg,rm,260);
   for(let i=0;i<260;i++){const ss=-60+rnd()*850,uu=(rnd()<.5?-1:1)*(45+rnd()*260),x=cen(ss)+uu,z=-ss,sz=.6+rnd()*2.4;
@@ -476,7 +488,7 @@ function pose(dt){
 const T2Q=new Qt();
 
 /* ======================= partículas (spray de neve) ======================= */
-const PMAX=3500,pGeo=new THREE.BufferGeometry(),pPos=new Float32Array(PMAX*3),pSz=new Float32Array(PMAX),pA=new Float32Array(PMAX);
+const PMAX=7000,pGeo=new THREE.BufferGeometry(),pPos=new Float32Array(PMAX*3),pSz=new Float32Array(PMAX),pA=new Float32Array(PMAX);
 pGeo.setAttribute('position',new THREE.BufferAttribute(pPos,3));pGeo.setAttribute('aS',new THREE.BufferAttribute(pSz,1));pGeo.setAttribute('aA',new THREE.BufferAttribute(pA,1));
 const pMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uScale:{value:600}},
   vertexShader:`attribute float aS;attribute float aA;varying float vA;uniform float uScale;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=aS*uScale/max(.1,-mv.z);vA=aA;}`,
@@ -519,7 +531,7 @@ function normalAt(x,z,out){const e=.3;return out.set(Hfull(x-e,z)-Hfull(x+e,z),2
 const fallPsi=s=>Math.atan(cenD(s))*R2D;
 const dirOf=(psi,out)=>out.set(Math.sin(psi*D2R),0,-Math.cos(psi*D2R));
 function sinkEq(x,z,sp){const D=depthAt(x,z);if(D<.06)return D*(.7+.3*Math.min(1,Math.abs(P.e)/.5));
-  const lean=clamp(IN.pitch/.35,0,1);return D*clamp(1-(sp/10)**2*.72,.2,1)*(1-.3*lean)}
+  const lean=clamp(IN.pitch/.35,0,1);return D*clamp(1-(sp/8.5)**2*.8,.14,1)*(1-.35*lean)}
 function support(x,z,sp){const b=Hfull(x,z),o=offAt(x,z);return b+Math.min(o,-sinkEq(x,z,sp))}
 function boardFrame(lead,n,eT,hOff,out){
   noseV.copy(lead);if(hOff)noseV.negate();upV.copy(n);toeV.crossVectors(noseV,upV).normalize();
@@ -527,7 +539,7 @@ function boardFrame(lead,n,eT,hOff,out){
   toeV.set(toeV.x*c-upV.x*s,toeV.y*c-upV.y*s,toeV.z*c-upV.z*s);upV.set(ux,uy,uz);
   M4.makeBasis(toeV,upV,T1.copy(noseV).negate());return out.setFromRotationMatrix(M4)}
 function crash(msg){
-  if(P.mode==='crash')return;
+  if(P.mode==='crash')return;if(window.__dbg)console.log('crash',msg,(-P.p.z).toFixed(0),(P.p.x-cen(-P.p.z)).toFixed(1),(P.v.length()*3.6).toFixed(0));
   P.mode='crash';P.crashT=T;P.crashW.set((rnd()-.5)*9,(rnd()-.5)*6,(rnd()-.5)*9);P.qCrash.copy(P.qBoard);
   combo=0;comboT=0;popUp(msg,'',true);fx('crash');thump(10);
   puff(P.p.x,P.p.y,P.p.z,70,3.5,1.6);
@@ -541,12 +553,12 @@ function respawn(where){
   sendSw();movePatch(P.p.x,P.p.z,false);camInit=false;
 }
 function doPop(){
-  if(P.mode==='ride'&&T-P.contactT<.1){P.v.addScaledVector(P.n,3.3);P.v.y+=.4;P.popT=T;P.popAnim=.2;thump(2)}
-  else if(P.mode==='air'&&T-P.t0<.16&&!P.popped){P.v.y+=2.3;P.popped=true;P.popAnim=.15}
+  if(P.mode==='ride'&&T-P.contactT<.1){P.v.addScaledVector(P.n,2.8);P.v.y+=.4;P.popT=T;P.popAnim=.2;thump(2)}
+  else if(P.mode==='air'&&T-P.t0<.2&&!P.popped){P.v.y+=1.8;P.popped=true;P.popAnim=.15}
   else P.popT=T;
 }
 function takeoff(){
-  P.mode='air';P.t0=T;P.S=0;P.R=0;P.y0=IN.yaw;P.e0=clamp(IN.edge,-.5,.5);P.grabs={};P.sw0=P.hOff;P.popped=T-P.popT<.2;P.airMax=P.p.y;
+  P.mode='air';P.t0=T;P.S=0;P.R=0;P.spinDir=0;P.flipDir=0;P.y0=IN.yaw;P.e0=clamp(IN.edge,-.5,.5);P.grabs={};P.sw0=P.hOff;P.popped=T-P.popT<.2;P.airMax=P.p.y;
   dirOf(P.psi,P.lead0);boardFrame(P.lead0,Y,0,P.hOff,P.qBase);fx('air');
 }
 const qS=new Qt(),qR=new Qt(),leadA=new V3();
@@ -559,10 +571,11 @@ function land(){
   dV.copy(v).addScaledVector(n,-v.dot(n));const vt=dV.length();
   T1.copy(noseV).addScaledVector(n,-noseV.dot(n)).normalize();
   const d=vt>1?Math.acos(clamp(T1.dot(dV.normalize()),-1,1))*R2D:0;const impact=-v.dot(n);
-  const flips=Math.abs(P.R)>150;
-  if(tilt>58)return crash(flips?'Faltou girar o flip':'Pousou torto'),false;
-  if(d>52&&d<128)return crash('Pousou atravessado'),false;
-  if(impact>12.5)return crash('Pancada no flat!'),false;
+  const flips=Math.abs(P.R)>150;if(window.__dbg)console.log('land',tilt.toFixed(0),d.toFixed(0),impact.toFixed(1),P.R.toFixed(0),P.S.toFixed(0),(T-P.t0).toFixed(2),(-P.p.z).toFixed(0));
+  if(tilt>66)return crash(flips?'Faltou girar o flip':'Pousou torto'),false;
+  if(d>58&&d<122)return crash('Pousou atravessado'),false;
+  if(impact>15.5)return crash('Pancada no flat!'),false;
+  P.perfect=tilt<20&&(d<14||d>166)&&impact<8;shake=Math.min(.5,impact*.035);
   P.hOff=d<90?0:180;const lead=d<90?T1:T1.negate();P.psi=Math.atan2(lead.x,-lead.z)*R2D;
   P.mode='ride';P.e=0;P.landT=T;P.crv-=impact*.35;thump(impact);
   puff(P.p.x,P.p.y,P.p.z,Math.min(60,10+impact*4),1.2+impact*.15,1);
@@ -584,7 +597,7 @@ function rideForces(h){
   // pegou a borda: escorregando de lado pro lado da borda que está enterrada
   if(Math.abs(vr)>3.6&&ae>.22&&Math.sign(P.e)===Math.sign(vr)){P.catchT+=h;if(P.catchT>.1){crash('Pegou a borda!');return}}else P.catchT=0;
   const muK=.045+.03*sm(.3,.7,ae)*Math.min(1,Math.abs(vr));
-  let dva=-Math.sign(va)*Math.min(Math.abs(va),muK*N*h)-2.1*P.sink*va*h*powder;
+  let dva=-Math.sign(va)*Math.min(Math.abs(va),muK*N*h)-1.45*P.sink*va*h*powder;
   v.addScaledVector(aV,dva);
   // neve fofa: enterrar o bico derruba
   if(P.sink>.2&&IN.pitch<-.3&&sp>7){crash('Afundou o bico!');return}
@@ -592,12 +605,13 @@ function rideForces(h){
 function airControl(h){
   const ph_=ph.on&&!DEMO;
   let rate=0,dy=ph_||DEMO?norm180(IN.yaw-P.y0):IN.spin*60;
-  if(Math.abs(dy)>14)rate=Math.sign(dy)*Math.min(1,(Math.abs(dy)-14)/55)*720;
-  else{const tg=Math.round(P.S/180)*180;rate=clamp((tg-P.S)*7,-480,480)}
+  if(Math.abs(dy)>12){rate=Math.sign(dy)*Math.min(1,(Math.abs(dy)-12)/40)*800;P.spinDir=Math.sign(rate)}
+  else{const m=Math.abs(P.S)%180,tg=m>55&&P.spinDir===Math.sign(P.S)?Math.sign(P.S)*Math.ceil(Math.abs(P.S)/180)*180:Math.round(P.S/180)*180;rate=clamp((tg-P.S)*12,-760,760)}
   P.S+=rate*h;
-  const ex=ph_||DEMO?IN.edge-P.e0:IN.flip;let fr=0;
-  if(Math.abs(ex)>.7)fr=Math.sign(ex)*Math.min(1,(Math.abs(ex)-.7)/.35)*420;
-  else{const tg=Math.round(P.R/360)*360;fr=clamp((tg-P.R)*6,-380,380)}
+  // flip: inclinar forte (além da borda que você já tinha na decolagem)
+  const ex=ph_||DEMO?IN.edge:IN.flip,thr=ph_||DEMO?(Math.sign(ex)===Math.sign(P.e0)?Math.max(.45,Math.abs(P.e0)+.3):.45):.5;let fr=0;
+  if(Math.abs(ex)>thr){fr=Math.sign(ex)*Math.min(1,(Math.abs(ex)-thr)/.28)*700;P.flipDir=Math.sign(fr)}
+  else{const m=Math.abs(P.R)%360,tg=m>100&&P.flipDir===Math.sign(P.R)?Math.sign(P.R)*Math.ceil(Math.abs(P.R)/360)*360:Math.round(P.R/360)*360;fr=clamp((tg-P.R)*12,-900,900)}
   P.R+=fr*h;
   const g=physGrab();if(g)P.grabs[g]=(P.grabs[g]||0)+h;
   airOrient();
@@ -629,7 +643,7 @@ function physStep(h){
 /* ======================= manobras e pontos ======================= */
 let score=0,best=+(localStorage.getItem('snowcastor-best')||0),combo=0,comboT=0,runScore=0,trickT=0,capT=0;
 const GN={nose:'Nose grab',tail:'Tail grab',indy:'Indy',stale:'Stalefish'};
-function popUp(name,pts,bad){$('tName').textContent=name;$('tPts').textContent=pts;$('trick').classList.add('on');$('trick').classList.toggle('bad',!!bad);trickT=1.8}
+function popUp(name,pts,bad){const el=$('trick');$('tName').textContent=name;$('tPts').textContent=pts;el.classList.remove('on');void el.offsetWidth;el.classList.add('on');el.classList.toggle('bad',!!bad);el.classList.toggle('perf',/PERFEITO/.test(pts));trickT=1.8}
 function cap(s){$('cap').textContent=s;$('cap').classList.add('on');capT=2}
 function trickParts(live){
   const deg=Math.round(Math.abs(P.S)/180)*180,fl=Math.round(Math.abs(P.R)/360),sw=!!P.sw0,nm=[];let pts=0;
@@ -644,8 +658,8 @@ function scoreAir(impact){
   const at=T-P.t0,ht=P.airMax-P.p.y,{nm,pts:p0,sw}=trickParts(false);let pts=p0;
   if(!nm.length||(nm.length===1&&nm[0]==='Switch')){if(at<.55)return;nm.unshift('Air')}
   pts+=Math.round(at*90+Math.max(0,ht)*25);if(sw)pts=Math.round(pts*1.2);
-  if(impact>8)pts=Math.round(pts*.6);
-  award(nm.join(' '),pts,impact>8?'pouso pesado':'');
+  if(impact>12)pts=Math.round(pts*.75);if(P.perfect)pts=Math.round(pts*1.3);
+  award(nm.join(" "),pts,impact>12?'pouso pesado':P.perfect?'POUSO PERFEITO':'');
 }
 function award(name,pts,note){combo++;comboT=6;const m=Math.min(combo,5);score+=pts*m;runScore+=pts*m;popUp(name,'+'+pts+(m>1?'  ×'+m:'')+(note?' · '+note:''));
   if(score>best){best=score;try{localStorage.setItem('snowcastor-best',best)}catch(e){}}}
@@ -654,7 +668,7 @@ function flowBonus(dt){
   if(P.mode!=='ride'){return}
   const sp=P.v.length();
   if(Math.abs(P.e)>.35&&P.skid<1.2&&sp>9){const sd=Math.sign(P.e);if(sd!==carveSide){if(carveAcc>1.2)award('Carve',Math.round(carveAcc*60));carveAcc=0;carveSide=sd}carveAcc+=dt}
-  if(P.sinkN>.45&&sp>6){powderAcc+=sp*dt;if(powderAcc>120){award('Powder 120 m',300);powderAcc=0}}
+  if(P.sinkN>.3&&sp>6){powderAcc+=sp*dt;if(powderAcc>80){award('Powder 80 m',250);powderAcc=0}}
 }
 
 /* ======================= entrada: teclado, celular, piloto automático ======================= */
@@ -703,7 +717,7 @@ function aiStep(dt){
     if(pl.grab&&at>.18&&P.v.y>-6.5)IN.grab=pl.grab;
     ai.wasAir=true;return}
   if(ai.wasAir){ai.wasAir=false;if(T-P.t0>.5)ai.plan++}
-  let k=null;for(const kk of KICK){if(kk.s0===990||kk.s0===1090||Math.abs(kk.s0-s)>90)continue;const[ls,uk]=kLoc(kk,P.p.x,P.p.z);if(ls>-70&&ls<kk.L+.5&&Math.abs(uk)<25){k=kk;break}}
+  let k=null;for(const kk of KICK){if(kk.alt||Math.abs(kk.s0-s)>90)continue;const[ls,uk]=kLoc(kk,P.p.x,P.p.z);if(ls>-70&&ls<kk.L+6&&Math.abs(uk)<25){k=kk;break}}
   ai.k=k;if(k)ai.kt=k.t;
   const look=Math.max(7,sp*.9);let tx,tz,vT;
   if(k){const[ls]=kLoc(k,P.p.x,P.p.z);[tx,tz]=kWorld(k,ls+look,0);vT=k.v}
@@ -763,20 +777,21 @@ else{
 }
 
 /* ======================= câmera, HUD, loop ======================= */
-const camPos=new V3(),camLook=new V3(),camDir=new V3(0,0,-1);let camInit=false;
+const camPos=new V3(),camLook=new V3(),camDir=new V3(0,0,-1);let camInit=false,shake=0;
 function camera(dt){
   const p=P.p,s=-p.z,sp=P.v.length();
   dirOf(fallPsi(s),T1);T2.set(P.v.x,0,P.v.z);
   if(sp>2&&P.mode!=='crash')T1.multiplyScalar(.5).addScaledVector(T2.normalize(),.5);T1.normalize();
   camDir.lerp(T1,1-Math.exp(-dt*2.2)).normalize();
-  const fo=sm(34,48,Math.abs(p.x-cen(s)));const dist=6.6+Math.min(3,sp*.08)-2*fo,ht=2.7+Math.min(1.5,sp*.04)+1.2*fo;
+  const fo=sm(pW(s)+2,pW(s)+12,Math.abs(p.x-cen(s)));const air_=P.mode==='air'?1:0;const dist=6.6+Math.min(3,sp*.08)-2*fo+1.4*air_,ht=2.7+Math.min(1.5,sp*.04)+1.2*fo;
   T2.copy(p).addScaledVector(camDir,-dist);T2.y=p.y+ht;
   const gy=Hfull(T2.x,T2.z)+1.3;if(T2.y<gy)T2.y=gy;
   if(!camInit){camPos.copy(T2);camLook.copy(p);camInit=true}
   camPos.x+=(T2.x-camPos.x)*(1-Math.exp(-dt*6));camPos.z+=(T2.z-camPos.z)*(1-Math.exp(-dt*6));camPos.y+=(T2.y-camPos.y)*(1-Math.exp(-dt*(P.mode==='air'?2.5:6)));
   T1.copy(p).addScaledVector(camDir,5);T1.y=p.y+.6;camLook.lerp(T1,1-Math.exp(-dt*8));
-  cam.position.copy(camPos);cam.lookAt(camLook);
+  cam.position.copy(camPos);if(shake>.005){cam.position.x+=(rnd()-.5)*shake;cam.position.y+=(rnd()-.5)*shake;shake*=Math.exp(-dt*9)}cam.lookAt(camLook);
   const fov=60+Math.min(12,Math.max(0,sp-12)*.5);if(Math.abs(cam.fov-fov)>.05){cam.fov+=(fov-cam.fov)*.05;cam.updateProjectionMatrix()}
+  U.rider.value.set(p.x,p.y+1,p.z);
   sunL.position.copy(p).addScaledVector(sunDir,120);sunL.target.position.copy(p);
 }
 let zoneI=-1,zoneT=0;
@@ -803,16 +818,16 @@ function effects(dt){
     stamp(p.x+sx*sh,p.z+sz*sh,noseV.x,noseV.z,.72,hw,Math.min(-.012,tgt-.005),P.sink>.08?P.sink*.35:0);
     // spray: derrapagem, borda e neve fofa
     rV.crossVectors(dV,Y);const vr=P.v.dot(rV),side=Math.sign(vr)||1;
-    const nSk=Math.min(14,P.skid*2.2*(1+P.sinkN)),nCv=Math.abs(P.e)>.3&&sp>8?2:0,nPw=P.sinkN>.25&&sp>3?Math.min(10,sp*.5*P.sinkN):0;
+    const nSk=Math.min(14,P.skid*2.2*(1+P.sinkN)),nCv=Math.abs(P.e)>.3&&sp>8?2:0,nPw=P.sinkN>.18&&sp>3?Math.min(22,sp*1.1*P.sinkN):0;
     for(let i=0;i<nSk+nCv;i++){const a=(rnd()-.5)*1.4;emit(p.x+rV.x*side*.15+dV.x*a,p.y+.05,p.z+rV.z*side*.15+dV.z*a,P.v.x*.5+rV.x*side*(1.5+P.skid*.6)*(.6+rnd()),1+rnd()*2.2+P.skid*.3,P.v.z*.5+rV.z*side*(1.5+P.skid*.6)*(.6+rnd()),.06,.35+rnd()*.4,.5+rnd()*.6,.85)}
-    for(let i=0;i<nPw;i++){const a=(rnd()-.5)*1.6,sd=rnd()<.5?-1:1;emit(p.x+dV.x*a+rV.x*sd*.2,p.y+.1,p.z+dV.z*a+rV.z*sd*.2,P.v.x*.35+rV.x*sd*(1+rnd()*2),1.5+rnd()*3,P.v.z*.35+rV.z*sd*(1+rnd()*2),.15,.9+rnd(),1+rnd()*.8,.6)}
+    for(let i=0;i<nPw;i++){const a=(rnd()-.5)*1.6,sd=rnd()<.5?-1:1;emit(p.x+dV.x*a+rV.x*sd*.2,p.y+.1,p.z+dV.z*a+rV.z*sd*.2,P.v.x*.3+rV.x*sd*(1+rnd()*2.5)*(1+Math.abs(P.e)),1.5+rnd()*3.5+Math.abs(P.e)*2,P.v.z*.3+rV.z*sd*(1+rnd()*2.5)*(1+Math.abs(P.e)),.2,1.2+rnd()*1.2,1.1+rnd(),.55)}
   }
   if(P.mode==='crash'&&T-P.crashT<1.6){noseV.set(0,0,-1).applyQuaternion(P.qBoard);stamp(p.x,p.z,noseV.x,noseV.z,.85,.42,-Math.min(.5,depthAt(p.x,p.z))*.75-.04,.12);
     if(P.v.length()>2)for(let i=0;i<4;i++)emit(p.x,p.y+.2,p.z,(rnd()-.5)*3,1+rnd()*2,(rnd()-.5)*3,.2,.9,1,.6)}
 }
 function updRider(){
   if(P.mode==='ride')boardFrame(dirOf(P.psi,dV),P.n,P.eT,P.hOff,P.qBoard);
-  board.position.copy(P.p);board.quaternion.slerp(P.qBoard,P.mode==='air'?.45:.5);
+  board.position.copy(P.p);board.quaternion.slerp(P.qBoard,P.mode==='air'?.75:.5);
 }
 const STEP=H;let acc=0,last=performance.now(),fps=60,qual=1;
 function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();pMat.uniforms.uScale.value=h*.9}

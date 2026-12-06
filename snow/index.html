@@ -26,7 +26,9 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 #zone b{display:block;font:clamp(26px,3.6vw,44px)/1 'Archivo Black',Impact,sans-serif;letter-spacing:.02em}
 #zone span{font-weight:600;font-size:18px;color:var(--ice)}
 #trick{position:fixed;left:0;right:0;top:23%;text-align:center;pointer-events:none;opacity:0;transform:translateY(12px);transition:opacity .2s,transform .2s}
-#trick.on{opacity:1;transform:none}
+#trick.on{opacity:1;transform:none;animation:pp .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pp{0%{transform:scale(.6)}100%{transform:scale(1)}}
+#trick.perf span{color:#7dffb0}
 #trick b{display:block;font:clamp(30px,5vw,58px)/1.05 'Archivo Black',Impact,sans-serif}
 #trick span{font-weight:600;font-size:22px;color:var(--sun)}
 #trick.bad span{color:#ffb4a8}
