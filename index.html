@@ -424,12 +424,12 @@ function readPhone(dt){
 /* ---- piloto automático (modo demo) ---- */
 const PLAN=['air','a180','ollie','slide','indy','s180','a180','air','slide','indy'];
 const ai={st:'ride',t:0,side:1,i:0,hd:0,tut:0,ph:0,pe:0};
-const plan=()=>PLAN[ai.i%PLAN.length];
+const plan=()=>{const L=window.__plan||PLAN;return L[ai.i%L.length]},GROT=['RB','T','LB','B','RF','LF'];
 function next(){ai.i++;ai.st='ride';ai.t=0}
 function aiStep(dt){
   ai.t+=dt;if(ai.hO===undefined)ai.hO=hOff;if(hOff!==ai.hO){ai.hd+=norm180(hOff-ai.hO);ai.hO=hOff}   // acompanha a troca pro switch
   if(P.mode==='crash'){ai.hd=0;IN.q.copy(boardQ(0,0,.04));ai.st='ride';ai.t=0;return}
-  if(P.mode==='air'){ai.wasAir=true;const pl=plan(),cut=ai.st==='cut';phoneOut(RS.B+(cut&&pl==='a180'&&P.airT>.12?30*ai.side:0),0,.04);if(cut&&pl==='indy'&&P.airT>.15&&P.v.y>-4)IN.grab='RB';if(cut&&pl==='a180'&&!ai.c180&&P.airT>.12){cap('Torça o celular rápido = 180');ai.c180=1}if(IN.grab&&!ai.ci){cap('Toque e segure na prancha = grab');ai.ci=1}return}
+  if(P.mode==='air'){ai.wasAir=true;const pl=plan(),cut=ai.st==='cut';phoneOut(RS.B+(cut&&pl==='a180'&&P.airT>.12?30*ai.side:0),0,.04);if(cut&&pl==='indy'&&P.airT>.15&&P.v.y>-4)IN.grab=GROT[(ai.i>>0)%GROT.length];if(cut&&pl==='a180'&&!ai.c180&&P.airT>.12){cap('Torça o celular rápido = 180');ai.c180=1}if(IN.grab&&!ai.ci){cap('Toque e segure na prancha = grab');ai.ci=1}return}
   if(ai.wasAir){ai.wasAir=false;ai.hd=RS.B;if(P.airT>.3&&(ai.st==='cut'||ai.st==='ollie'))next()}
   const ox=P.p.x-BT.x,oz=P.p.z-BT.z,rel=ox*BT.rx+oz*BT.rz,D=-(ox*BT.fx+oz*BT.fz),vlat=P.v.x*BT.rx+P.v.z*BT.rz;
   let tgt=hOff,mag=.2;const s=ai.side,pl=plan();
