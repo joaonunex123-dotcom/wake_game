@@ -25,6 +25,8 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
 .z.on{fill:#ffcf3acc}
 .lb.big{font:800 13px system-ui;fill:#07202caa}
 .lb{font:700 11px system-ui;fill:#07202c88;text-anchor:middle;pointer-events:none}
+#indy{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:min(70vw,320px);height:min(22vh,150px);border-radius:28px;font:900 34px system-ui;letter-spacing:.08em;background:#ffcf3a;color:#07202c;box-shadow:0 10px 30px #0006;touch-action:none}
+#indy.on{background:#fff;transform:translateX(-50%) scale(.96)}
 #mode{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-weight:700;font-size:15px;pointer-events:none;text-shadow:0 2px 6px #000a}
 #flash{position:fixed;inset:0;background:#ffcf3a;opacity:0;pointer-events:none;transition:opacity .15s}
 #msg{min-height:1.4em;color:#ffcf3a;font-weight:600}
@@ -53,10 +55,11 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
       <rect x="-5" y="-128" width="10" height="12" rx="3" fill="#ff5d4a" pointer-events="none"/>
       <rect x="-30" y="-55" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
       <rect x="-30" y="37" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
-      <text class="lb big" x="0" y="-8">TOQUE</text><text class="lb big" x="0" y="10">= POP</text>
+      <text class="lb big" x="0" y="-8">PUXÃO</text><text class="lb big" x="0" y="10">= POP</text>
       <text class="lb big" id="lSw" x="0" y="-100"></text>
     </svg>
-    <div id="mode">Na água: toque = pop</div>
+    <button id="indy">INDY</button>
+    <div id="mode">Pop: dê um puxão pra cima no celular</div>
   </div>
 </div>
 <div id="flash"></div>
@@ -89,26 +92,25 @@ addEventListener('devicemotion',e=>{
   if(a&&a.z!=null&&Math.abs(a.z)>12&&now-lastJ>500)doPop(now);   // puxão = pop
 });
 function doPop(now){lastJ=now||performance.now();pops++;$('flash').style.opacity=.5;setTimeout(()=>$('flash').style.opacity=0,90)}
-const grabNow=()=>{let g='';for(const v of touches.values())if(v)g=v;return g};
+const grabNow=()=>indyDown?'indy':'';
 function tick(){
-  if(conn&&conn.open){const q=boardQ();try{conn.send({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:air?grabNow():''})}catch(x){}}
+  if(conn&&conn.open){const q=boardQ();try{conn.send({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:grabNow()})}catch(x){}}
 }
 setInterval(tick,16);
 
 function st(t,bad){const el=$('st');el.textContent=t;el.className=bad?'err':''}
 function setSw(v){$('lSw').textContent=v?'SWITCH':''}
-function setAir(v){air=v;$('mode').textContent=v?'No ar':'Toque = pop · aponte 70° = slide · 115° = 180';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
+function setAir(v){air=v;$('mode').textContent=v?'No ar: segure INDY · gire rápido ~45° = 180':'Puxão pra cima = pop · aponte 55° = slide · 95° = surface 180';}
 function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
 $('cal').onclick=calibrate;
 $('pz').onclick=()=>{if(conn&&conn.open)try{conn.send({t:'pause'})}catch(x){}};
 
 // toques: qualquer toque = pop; dedo parado numa zona no ar = grab
-const zoneAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.classList&&el.classList.contains('z')?el.dataset.g:''};
-function paint(){const g=air?grabNow():'';document.querySelectorAll('.z').forEach(z=>z.classList.toggle('on',!!g&&z.dataset.g===g))}
-$('wrap').addEventListener('pointerdown',e=>{e.preventDefault();doPop();touches.set(e.pointerId,zoneAt(e.clientX,e.clientY));paint()});
-$('wrap').addEventListener('pointermove',e=>{if(touches.has(e.pointerId)){touches.set(e.pointerId,zoneAt(e.clientX,e.clientY));paint()}});
-const lift=e=>{touches.delete(e.pointerId);paint()};
-$('wrap').addEventListener('pointerup',lift);$('wrap').addEventListener('pointercancel',lift);
+// botão único: segurar = indy grab (o pop é pelo movimento do celular)
+let indyDown=false;const ib=$('indy');
+const setIndy=v=>{indyDown=v;ib.classList.toggle('on',v)};
+ib.addEventListener('pointerdown',e=>{e.preventDefault();ib.setPointerCapture&&ib.setPointerCapture(e.pointerId);setIndy(true)});
+ib.addEventListener('pointerup',()=>setIndy(false));ib.addEventListener('pointercancel',()=>setIndy(false));
 
 function connect(code){
   if(typeof Peer==='undefined'){st('Conexão não carregou (sem internet?)',true);return}

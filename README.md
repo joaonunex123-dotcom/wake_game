@@ -38,9 +38,11 @@ Só teclado — roda no Mac: `npx serve .` → `http://localhost:3000`
 ## Versão 6 — base de jogabilidade (de pouco em pouco)
 Só o básico, pra afinar antes de voltar com giros e grabs:
 - **Carving**: na água a prancha copia o celular. Girar aponta, inclinar pros lados dá borda. A prancha desliza fácil pra frente e só segura de lado com borda do lado certo.
-- **Toe air / Heel air**: cave contra a marola e dê o pop (toque ou puxão) na crista. Até 0,12 s antes = pop perfeito. O nome sai pela borda da cavada (Toeside/Heelside).
+- **Toe air / Heel air**: cave contra a marola e dê o pop (puxão pra cima no celular) na crista. O pop soma pouco (no máx. 1,5 m/s) e a subida tem teto, pra não virar mega pop.
+- **Toe 180 / Heel 180**: no ar, gire o celular **rápido** passando de ~45° pro lado (mais de 250°/s). Devagar não acontece nada. Cai switch; volte o celular pro centro.
+- **Indy**: único botão no celular; segure no ar.
 - **Ollie**: pop no flat.
 - **Slide**: com a prancha reta (sem borda), aponte ~70° pro lado.
-- **Surface 180**: no slide, passe de ~115°; a prancha completa o 180 e, quando você volta o celular pro centro, já está switch (inclinar pra direita continua sendo direita).
+- **Surface 180**: no slide, passe de ~95°; a prancha completa o 180 e, quando você volta o celular pro centro, já está switch (inclinar pra direita continua sendo direita).
 - No ar a prancha fica como saiu e nivela sozinha; só cai se pousar muito atravessado (> 70°).
 - Pausa (botão, Esc ou no celular) troca entre Lancha e Cable park.

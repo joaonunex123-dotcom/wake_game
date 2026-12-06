@@ -69,13 +69,13 @@ kbd{background:#07202c14;border-radius:5px;padding:1px 6px;font:600 13px monospa
         <li>Escaneie o QR, toque em <b>Conectar</b>.</li>
         <li>Celular deitado, <b>em pé</b> (topo = bico), tela pra cima → <b>Calibrar</b>.</li>
         <li><b>Carving</b>: girar aponta a prancha, inclinar pros lados dá borda. Relativo à lancha/cabo.</li>
-        <li><b>Toe/Heel air</b>: abra, espere, cave apontando pra marola e dê o <b>pop</b> (toque ou puxão) na crista. No flat o pop é um <b>ollie</b>.</li>
-        <li><b>Slide</b>: com a prancha reta, aponte ~70° pro lado. Passou de ~115° vira <b>surface 180</b> (aí volte o celular pro centro, já está switch).</li>
+        <li><b>Toe/Heel air</b>: abra, espere, cave apontando pra marola e dê o <b>pop</b> (puxão pra cima no celular) na crista. No flat é um <b>ollie</b>. No ar, gire o celular <b>rápido</b> ~45° = <b>180</b>; segure <b>INDY</b> = grab.</li>
+        <li><b>Slide</b>: com a prancha reta, aponte ~70° pro lado. Passou de ~95° vira <b>surface 180</b> (aí volte o celular pro centro, já está switch).</li>
       </ol>
       <div class="modes"><button id="mBoat">Lancha</button><button id="mCable">Cable park</button></div>
       <div class="url" id="url"></div>
       <div class="warn" id="warn" hidden></div>
-      <div class="keys">Teclado: <kbd>←</kbd><kbd>→</kbd> apontar (segurar = slide / 180) · <kbd>↑</kbd> cavar · <kbd>Espaço</kbd> pop · <kbd>M</kbd> modo · <kbd>Esc</kbd> pausa</div>
+      <div class="keys">Teclado: <kbd>←</kbd><kbd>→</kbd> apontar (segurar = slide / 180) · <kbd>↑</kbd> cavar · <kbd>Espaço</kbd> pop · <kbd>1</kbd> indy · <kbd>M</kbd> modo · <kbd>Esc</kbd> pausa</div>
       <div style="margin-top:10px"><button id="kbd" class="ghost">Jogar no teclado</button></div>
     </div>
   </div>
@@ -207,7 +207,7 @@ function pathAt(s,o){const P_=PATH,u=(((s%P_.len)+P_.len)%P_.len)/P_.st,i=Math.f
 /* ================= estado ================= */
 let t=0,score=0,combo=0,comboT=0,objs=[],hOff=0,swNow=false,swSent=null,paused=false;
 const BT={s:0,x:0,z:0,psi:0,vx:0,vz:0,fx:0,fz:-1,rx:1,rz:0,lap:0};
-const P={peak:0,spinT:0,ph0:new Qt(),q0rel:new Qt(),airYaw:0,airRoll:0,airFlip:0,sw:false,cr:.2,crv:0,popAnim:0,T:0,shake:0,p:new V3(),v:new V3(),q:new Qt(),mode:'water',airT:0,crash:0,prevQ:new Qt(),spin:0,flipX:0,rollZ:0,grabs:{},popAt:-9,lastPop:-9,perfect:false,app:'',roller:false,slideT:0,slideDir:0,stanceRef:0,rail:null,railT:{},tipT:0};
+const P={y0:0,dyP:0,rate:0,grabT:0,peak:0,spinT:0,ph0:new Qt(),q0rel:new Qt(),airYaw:0,airRoll:0,airFlip:0,sw:false,cr:.2,crv:0,popAnim:0,T:0,shake:0,p:new V3(),v:new V3(),q:new Qt(),mode:'water',airT:0,crash:0,prevQ:new Qt(),spin:0,flipX:0,rollZ:0,grabs:{},popAt:-9,lastPop:-9,perfect:false,app:'',roller:false,slideT:0,slideDir:0,stanceRef:0,rail:null,railT:{},tipT:0};
 let best=0;try{best=+localStorage.getItem('wake4.best')||0}catch(e){}
 const saveBest=()=>{try{localStorage.setItem('wake4.best',best)}catch(e){}};
 const IN={q:new Qt(),grab:''},qW=new Qt(),qYaw=new Qt(),lvl=new Qt();
@@ -250,14 +250,14 @@ const headingOf=q=>{tmp.set(0,0,-1).applyQuaternion(q);return Math.atan2(tmp.x,-
 function edgeOf(){const rh=new V3(-f.z,0,f.x).normalize();return Math.asin(clamp(n.dot(rh),-1,1))}
 const parts=[];
 // RS: estado do rumo na água. ride = prancha copia o celular; slide = prancha de lado; s180 = virando pro switch
-const RS={st:'ride',B:0,e:0,p:0,dir:1,slideT:0};
+const RS={st:'ride',B:0,e:0,p:0,y:0,dir:1,slideT:0};
 function crash(msg){
   if(P.mode==='crash')return;
   P.mode='crash';P.crash=2;P.rail=null;combo=0;comboT=0;hOff=0;RS.st='ride';RS.B=0;
   splash(P.p.x,P.p.y,P.p.z,320,4.5);ring(P.p.x,P.p.z,1.4);popUp('Wipeout',msg);fx('crash');saveBest();
 }
 function takeoff(kind,vy){
-  P.mode='air';P.airT=0;P.kind=kind;P.v.y=vy;P.sw=swNow;
+  P.mode='air';P.airT=0;P.kind=kind;P.v.y=vy;P.sw=swNow;P.y0=RS.y;P.dyP=0;P.rate=0;P.spinT=0;P.airYaw=0;P.grabT=0;
   P.app=RS.e>.15?'Toeside':RS.e<-.15?'Heelside':'';
   P.perfect=kind==='lip'&&t-P.popAt<.13;
   if(kind==='lip'&&P.perfect)liveMsg('POP PERFEITO');else if(kind==='lip'&&t-P.popAt<.33)liveMsg('POP');
@@ -276,17 +276,20 @@ function railExit(vy){
 }
 function land(){
   const impact=Math.max(0,-P.v.y);P.crv+=Math.min(4,impact*.45);P.shake=Math.min(.5,impact*.06);
-  const Bw=(RS.B+BT.psi*R2D)*D2R,vh=Math.hypot(P.v.x,P.v.z)||1;
+  const spun=Math.abs(P.airYaw)>90,Bt=RS.B+P.airYaw,Bw=(Bt+BT.psi*R2D)*D2R,vh=Math.hypot(P.v.x,P.v.z)||1;
   const ang=Math.acos(clamp(Math.abs(P.v.x*Math.sin(Bw)-P.v.z*Math.cos(Bw))/vh,0,1))*R2D;
   P.mode='water';P.p.y=surf(P.p.x,P.p.z);P.v.y=0;
   if(ang>70){crash('aterrissou atravessado');return}
+  if(spun){hOff=norm180(hOff+Math.sign(P.airYaw)*180);RS.B=Bt;RS.st='lock'}   // caiu switch: segura até o celular voltar pro centro
   splash(P.p.x,P.p.y,P.p.z,Math.round(60+Math.min(140,impact*20)),2+Math.min(3,impact*.4));ring(P.p.x,P.p.z,.6+impact*.08);
   if(P.airT<.3){fx('land');return}
   const big=P.airT>1.1,sw=P.sw?'Switch ':'';let nm,pts;
-  if(P.kind==='ollie'){nm=sw+'Ollie';pts=60+P.airT*80}
+  if(P.kind==='ollie'){nm=sw+'Ollie'+(spun?' 180':'');pts=60+P.airT*80+(spun?200:0)}
+  else if(spun){nm=sw+(P.app||'')+' 180';pts=320+P.airT*160}
   else if(P.kind==='lip'&&P.app){nm=sw+(big?'Big ':'')+P.app+' Air';pts=150+P.airT*160}
   else{nm=sw+(big?'Big Air':'Air');pts=100+P.airT*120}
-  if(P.perfect)pts+=100;
+  if(P.grabT>.15){nm+=' Indy';pts+=150+P.grabT*350}
+  if(P.perfect)pts+=100;nm=nm.replace(/^\s+/,'');
   award(nm+(ang<12?'  · limpo':''),Math.round(pts+(ang<12?50:0)+(P.sw?60:0)));
 }
 function step(h){
@@ -318,12 +321,12 @@ function step(h){
       if(Math.abs(lx)<o.hw&&lz>=0&&lz<o.L){if(P.p.y>o.h-.32){P.mode='rail';P.rail=o;P.railT={};fx('rail');return}crash('bateu no '+(o.t==='box'?'box':'rail'));return}}
     // segue a superfície; se ela "cai" mais rápido que a gravidade (crista da marola, fim da rampa), decola
     const s=surf(P.p.x,P.p.z),vs=(s-P.p.y)/h;
-    if(P.v.y-G*h-vs>1){const dp=t-P.popAt,boost=dp<.32?(dp<.12?3.9:2.9):0;takeoff(o_kick(P.p.x,P.p.z)?'kick':'lip',P.v.y+boost)}
+    if(P.v.y-G*h-vs>1){const dp=t-P.popAt,boost=dp<.32?(dp<.12?1.5:.9):0;takeoff(o_kick(P.p.x,P.p.z)?'kick':'lip',Math.min(7,P.v.y+boost))}
     else{P.p.y=s;P.v.y=vs}
     if(sdLake(P.p.x,P.p.z)>-2){crash('bateu na margem');return}
   }else if(P.mode==='air'){
     P.v.x+=F.x*.6*h;P.v.z+=F.z*.6*h;P.v.y+=(F.y-G)*h;
-    P.p.addScaledVector(P.v,h);P.airT+=h;
+    P.p.addScaledVector(P.v,h);P.airT+=h;if(IN.grab==='indy')P.grabT+=h;
     for(const o of objs)if(o.t!=='kick'&&P.v.y<0){const[lx,lz]=obsLocal(o,P.p.x,P.p.z);if(Math.abs(lx)<o.hw&&lz>=0&&lz<o.L&&P.p.y<=o.h+.08&&P.p.y>o.h-.35){P.mode='rail';P.rail=o;P.railT={};P.p.y=o.h;P.v.y=0;fx('rail');return}}
     const s=surf(P.p.x,P.p.z);if(P.p.y<=s&&P.v.y<0)land();
   }
@@ -356,22 +359,31 @@ function gatherInput(dt){
   if(ph.on&&t-ph.last<.6){IN.q.set(ph.q[0],ph.q[1],ph.q[2],ph.q[3]).normalize();return}
   const kr=(K.ArrowRight?1:0)-(K.ArrowLeft?1:0);
   if(kr)kb.hd=clamp(kb.hd+kr*140*dt,-140,140);else kb.hd-=Math.sign(kb.hd)*Math.min(Math.abs(kb.hd),100*dt);
+  if(P.mode==='air'&&kr)kb.hd=clamp(kb.hd+kr*500*dt,-140,140);
   phoneOut(kb.hd+hOff,edgeFor(RS.B,K.ArrowUp?.6:.15),.04);
+  if(K.Digit1||K.KeyI)IN.grab='indy';
 }
 // leitura do celular → rumo, borda e bico da prancha (com o celular virado pro switch automaticamente)
 const eulP=new THREE.Euler();
 function readPhone(dt){
   eulP.setFromQuaternion(IN.q,'YZX');
   const y=norm180(-eulP.y*R2D),sw=Math.abs(norm180(hOff))>90;let e=-eulP.z,p=eulP.x;if(sw){e=-e;p=-p}
-  RS.e=clamp(e,-.9,.9);RS.p=clamp(p,-.5,.5);
+  RS.e=clamp(e,-.9,.9);RS.p=clamp(p,-.5,.5);RS.y=y;
+  if(P.mode==='air'){
+    const dy=norm180(y-P.y0),rate=(dy-P.dyP)/Math.max(dt,1e-3);P.dyP=dy;P.rate=P.rate*.5+rate*.5;
+    if(!P.spinT&&Math.abs(dy)>45&&Math.abs(P.rate)>250&&Math.sign(P.rate)===Math.sign(dy))P.spinT=Math.sign(dy)*180;   // devagar não gira
+    P.airYaw+=clamp((P.spinT-P.airYaw)*9,-480,480)*dt;
+    return;
+  }
   if(P.mode!=='water'&&P.mode!=='rail')return;
   const sp=Math.hypot(P.v.x,P.v.z);let tgt;
   switch(RS.st){
     case 'ride':tgt=hOff+clamp(y,-80,80);
       if(P.mode==='water'&&Math.abs(y)>55&&Math.abs(RS.e)<.25&&sp>3){RS.st='slide';RS.dir=Math.sign(y);RS.slideT=0}break;
     case 'slide':tgt=hOff+RS.dir*90;RS.slideT+=dt;
-      if(Math.abs(y)>115&&Math.sign(y)===RS.dir)RS.st='s180';
+      if(Math.abs(y)>95&&Math.sign(y)===RS.dir)RS.st='s180';
       else if(Math.abs(y)<45){if(RS.slideT>.4)award(RS.dir>0?'Slide':'Back slide',Math.round(120+RS.slideT*260));RS.st='ride'}break;
+    case 'lock':tgt=hOff;if(Math.abs(y)<35)RS.st='ride';break;
     case 's180':tgt=hOff+RS.dir*180;
       if(Math.abs(norm180(RS.B-tgt))<12&&Math.abs(y)<40){hOff=norm180(hOff+RS.dir*180);RS.B=hOff+(RS.B-tgt);RS.st='ride';award('Surface 180',160)}break;
   }
@@ -379,22 +391,22 @@ function readPhone(dt){
 }
 
 /* ---- piloto automático (modo demo) ---- */
-const PLAN=['air','air','ollie','slide','air','s180','air','air','slide','air'];
+const PLAN=['air','a180','ollie','slide','indy','s180','a180','air','slide','indy'];
 const ai={st:'ride',t:0,side:1,i:0,hd:0,tut:0,ph:0,pe:0};
 const plan=()=>PLAN[ai.i%PLAN.length];
 function next(){ai.i++;ai.st='ride';ai.t=0}
 function aiStep(dt){
   ai.t+=dt;
   if(P.mode==='crash'){ai.hd=0;IN.q.copy(boardQ(0,0,.04));ai.st='ride';ai.t=0;return}
-  if(P.mode==='air'){ai.wasAir=true;phoneOut(RS.B,0,.04);return}
-  if(ai.wasAir){ai.wasAir=false;if(P.airT>.3&&(ai.st==='cut'||ai.st==='ollie'))next()}
+  if(P.mode==='air'){ai.wasAir=true;const pl=plan(),cut=ai.st==='cut';phoneOut(RS.B+(cut&&pl==='a180'&&P.airT>.12?60*ai.side:0),0,.04);if(cut&&pl==='indy'&&P.airT>.15&&P.v.y>-4)IN.grab='indy';if(cut&&pl==='a180'&&!ai.c180&&P.airT>.12){cap('Gire o celular rápido ~45° = 180');ai.c180=1}if(IN.grab&&!ai.ci){cap('Segure INDY = grab');ai.ci=1}return}
+  if(ai.wasAir){ai.wasAir=false;ai.hd=RS.B;if(P.airT>.3&&(ai.st==='cut'||ai.st==='ollie'))next()}
   const ox=P.p.x-BT.x,oz=P.p.z-BT.z,rel=ox*BT.rx+oz*BT.rz,D=-(ox*BT.fx+oz*BT.fz),vlat=P.v.x*BT.rx+P.v.z*BT.rz;
   let tgt=hOff,mag=.2;const s=ai.side,pl=plan();
   switch(ai.st){
-    case 'ride':tgt=hOff;if(ai.t>.8&&t>3){ai.side=Math.sign(rel)||-ai.side||1;ai.st=pl==='air'?'out':pl;ai.t=0}break;
+    case 'ride':tgt=hOff;if(ai.t>.8&&t>3){ai.side=Math.sign(rel)||-ai.side||1;ai.st=(pl==='air'||pl==='a180'||pl==='indy')?'out':pl;ai.t=0}break;
     case 'ollie':tgt=hOff;if(ai.t>.4&&!ai.did){doPop();ai.did=1;if(!ai.co){cap('Toque no flat = ollie');ai.co=1}}if(ai.t>2){ai.did=0;next()}break;
     case 'slide':if(!ai.cs){cap('Aponte ~70° com a prancha reta = slide');ai.cs=1}phoneOut(ai.t<1.3?hOff+70*s:hOff,0,.04);if(ai.t>1.9)next();return;
-    case 's180':if(!ai.c18){cap('Aponte além de 115° = surface 180');ai.c18=1}phoneOut(ai.t<.9?hOff+125*s:hOff,0,.04);if(ai.t>1.8)next();return;
+    case 's180':if(!ai.c18){cap('Aponte além de 95° = surface 180');ai.c18=1}phoneOut(ai.t<.9?hOff+110*s:hOff,0,.04);if(ai.t>1.8)next();return;
     case 'out':mag=.55;tgt=hOff+s*38;if(ai.tut===0){cap('Incline e aponte pra fora');ai.tut=1}
       if(rel*s>8||ai.t>3){ai.st='wait';ai.t=0;if(ai.tut===1){cap('Espere…');ai.tut=2}}break;
     case 'wait':tgt=hOff+s*8;if(ai.t>.45){ai.st='cut';ai.t=0;ai.popped=false;if(ai.tut===2){cap('Cave apontando pra marola');ai.tut=3}}break;
@@ -695,7 +707,7 @@ function update(dt){
   t+=dt;
   gatherInput(dt);
   readPhone(dt);
-  if(P.mode==='air'){P.q0rel.slerp(lvl.copy(boardQ(RS.B,0,.04)),Math.min(1,dt*2.5));qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi)).multiply(P.q0rel)}   // no ar a prancha fica como saiu e nivela devagar
+  if(P.mode==='air'){P.q0rel.slerp(lvl.copy(boardQ(RS.B,0,.04)),Math.min(1,dt*2.5));qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi-P.airYaw*D2R)).multiply(P.q0rel)}   // no ar a prancha fica como saiu e nivela devagar
   else qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi)).multiply(boardQ(RS.B,P.mode==='rail'?0:RS.e,RS.p*.5));
   P.q.slerp(qW,1-Math.exp(-dt*25));
   if(P.mode!=='air'){swNow=Math.abs(norm180(RS.B))>90;if(swNow!==swSent&&conn&&conn.open){try{conn.send({t:'sw',v:swNow})}catch(e){}swSent=swNow}}
@@ -791,7 +803,7 @@ function hud(dt){
   if(capT>0){capT-=dt;if(capT<=0)$('cap').classList.remove('on')}
   let lv='';
   if(liveT>0){liveT-=dt;lv=liveTxt}
-  else if(P.mode==='air')lv=P.kind==='ollie'?'Ollie':P.app?P.app+' Air':'Air';
+  else if(P.mode==='air')lv=(P.kind==='ollie'?'Ollie':P.app?P.app+(P.spinT?' 180':' Air'):'Air')+(IN.grab==='indy'?' + Indy':'');
   else if(P.mode==='rail'){const a=norm90(RS.B-(P.rail.psi-BT.psi)*R2D);lv=Math.abs(a)<25?'50-50':Math.abs(a)>60?(a>0?'Boardslide':'Back boardslide'):'Lipslide'}
   else if(RS.st==='slide')lv=RS.dir>0?'Slide':'Back slide';else if(RS.st==='s180')lv='Surface 180';
   $('live').textContent=lv;
