@@ -106,7 +106,7 @@ setInterval(tick,16);
 
 function st(t,bad){const el=$('st');el.textContent=t;el.className=bad?'err':''}
 function setSw(v){$('zTop').dataset.g=v?'tail':'nose';$('zBot').dataset.g=v?'nose':'tail';$('lTop').textContent=v?'TAIL':'NOSE';$('lBot').textContent=v?'NOSE':'TAIL';$('lSw').textContent=v?'SWITCH':''}
-function setAir(v){air=v;$('mode').textContent=v?'No ar: aponte pro lado = gira · segure um botão = grab':'Na água: toque = pop';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
+function setAir(v){air=v;$('mode').textContent=v?'No ar: aponte pro lado (mais ângulo = mais giro) · segure um botão = grab':'Na água: toque = pop';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
 function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
 $('cal').onclick=calibrate;
 $('pz').onclick=()=>{if(conn&&conn.open)try{conn.send({t:'pause'})}catch(x){}};

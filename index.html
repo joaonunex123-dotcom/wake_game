@@ -70,12 +70,12 @@ kbd{background:#07202c14;border-radius:5px;padding:1px 6px;font:600 13px monospa
         <li>Celular deitado, <b>em pé</b> (topo = bico), tela pra cima → <b>Calibrar</b>.</li>
         <li>Girar aponta, inclinar pros lados dá borda. A direção é relativa à lancha/cabo.</li>
         <li>Abra, espere, cave apontando pra marola e dê o <b>pop</b> na crista.</li>
-        <li>No ar: <b>aponte</b> o celular pro lado pra girar (volte ao centro pra parar no 180/360), incline forte pra capotar, segure um botão pro <b>grab</b> (segurar mais = tweak).</li>
+        <li>No ar: <b>aponte</b> o celular pro lado em relação a como você pulou: ~25° = 180, ~60° = 360, ~95° = 540. Segure um botão pro <b>grab</b> (segurar mais = tweak).</li>
       </ol>
       <div class="modes"><button id="mBoat">Lancha</button><button id="mCable">Cable park</button></div>
       <div class="url" id="url"></div>
       <div class="warn" id="warn" hidden></div>
-      <div class="keys">Teclado: <kbd>←</kbd><kbd>→</kbd> apontar/girar · <kbd>↑</kbd> cavar · <kbd>Espaço</kbd> pop · no ar <kbd>W</kbd><kbd>S</kbd> flip, <kbd>A</kbd><kbd>D</kbd> roll · <kbd>1</kbd>–<kbd>4</kbd> grabs · <kbd>M</kbd> modo · <kbd>Esc</kbd> pausa</div>
+      <div class="keys">Teclado: <kbd>←</kbd><kbd>→</kbd> apontar (no ar: segurar = mais giro) · <kbd>↑</kbd> cavar · <kbd>Espaço</kbd> pop · <kbd>1</kbd>–<kbd>4</kbd> grabs · <kbd>M</kbd> modo · <kbd>Esc</kbd> pausa</div>
       <div style="margin-top:10px"><button id="kbd" class="ghost">Jogar no teclado</button></div>
     </div>
   </div>
@@ -207,7 +207,7 @@ function pathAt(s,o){const P_=PATH,u=(((s%P_.len)+P_.len)%P_.len)/P_.st,i=Math.f
 /* ================= estado ================= */
 let t=0,score=0,combo=0,comboT=0,objs=[],hOff=0,swNow=false,swSent=null,paused=false;
 const BT={s:0,x:0,z:0,psi:0,vx:0,vz:0,fx:0,fz:-1,rx:1,rz:0,lap:0};
-const P={ph0:new Qt(),q0rel:new Qt(),airYaw:0,airRoll:0,airFlip:0,sw:false,cr:.2,crv:0,popAnim:0,T:0,shake:0,p:new V3(),v:new V3(),q:new Qt(),mode:'water',airT:0,crash:0,prevQ:new Qt(),spin:0,flipX:0,rollZ:0,grabs:{},popAt:-9,lastPop:-9,perfect:false,app:'',roller:false,slideT:0,slideDir:0,stanceRef:0,rail:null,railT:{},tipT:0};
+const P={peak:0,spinT:0,ph0:new Qt(),q0rel:new Qt(),airYaw:0,airRoll:0,airFlip:0,sw:false,cr:.2,crv:0,popAnim:0,T:0,shake:0,p:new V3(),v:new V3(),q:new Qt(),mode:'water',airT:0,crash:0,prevQ:new Qt(),spin:0,flipX:0,rollZ:0,grabs:{},popAt:-9,lastPop:-9,perfect:false,app:'',roller:false,slideT:0,slideDir:0,stanceRef:0,rail:null,railT:{},tipT:0};
 let best=0;try{best=+localStorage.getItem('wake4.best')||0}catch(e){}
 const saveBest=()=>{try{localStorage.setItem('wake4.best',best)}catch(e){}};
 const IN={q:new Qt(),grab:''},qW=new Qt(),qYaw=new Qt();
@@ -257,7 +257,7 @@ function crash(msg){
 }
 function takeoff(){
   P.mode='air';P.airT=0;P.spin=P.flipX=P.rollZ=0;P.grabs={};P.prevQ.copy(P.q);
-  P.perfect=t-P.lastPop<.16&&P.v.y>5.5;P.sw=swNow;P.ph0.copy(IN.q);P.q0rel.copy(qYaw.setFromAxisAngle(Y,BT.psi)).multiply(P.q);P.airYaw=P.airRoll=P.airFlip=0;
+  P.perfect=t-P.lastPop<.16&&P.v.y>5.5;P.sw=swNow;P.ph0.copy(IN.q);P.q0rel.copy(qYaw.setFromAxisAngle(Y,BT.psi)).multiply(P.q);P.airYaw=P.airRoll=P.airFlip=0;P.peak=0;P.spinT=0;
   const e=edgeOf();P.app=e>.2?'Toeside':e<-.2?'Heelside':'';
   if(P.perfect)liveMsg('POP PERFEITO');else if(t-P.lastPop<.4)liveMsg('POP');
   fx('air');
@@ -281,7 +281,7 @@ function land(){
   if(n.y<.5){crash('caiu torto');return}
   if(ang>65){crash('aterrissou atravessado');return}
   splash(P.p.x,P.p.y,P.p.z,Math.round(60+Math.min(140,impact*20)),2+Math.min(3,impact*.4));ring(P.p.x,P.p.z,.6+impact*.08);
-  const spin=Math.round(P.spin*R2D/180)*180,flips=Math.round(P.flipX/(2*Math.PI)),rolls=Math.round(P.rollZ/(2*Math.PI));
+  const spin=Math.round(P.spin*R2D/180)*180,flips=0,rolls=0;   // inverts desligados por enquanto
   let gk='',gt=0;for(const k in P.grabs)if(P.grabs[k]>gt){gt=P.grabs[k];gk=k}
   if(gt<.12)gk='';
   if(!spin&&!gk&&!flips&&!rolls&&P.airT<.6){fx('land');return}
@@ -382,25 +382,22 @@ function gatherInput(dt){
   if(DEMO){aiStep(dt);return}
   if(ph.on&&t-ph.last<.6){IN.q.set(ph.q[0],ph.q[1],ph.q[2],ph.q[3]).normalize();IN.grab=ph.g;return}
   const kr=(K.ArrowRight?1:0)-(K.ArrowLeft?1:0);
-  if(P.mode==='air')IN.q.copy(P.ph0).multiply(boardQ(kr*55,0,0,((K.KeyA?1:0)-(K.KeyD?1:0))*1.1,((K.KeyW?1:0)-(K.KeyS?1:0))*1.1));   // no ar: apontar = girar
-  else{kb.hd+=kr*120*dt;IN.q.copy(boardQ(kb.hd,edgeFor(kb.hd+hOff,K.ArrowUp?.6:.15),.04))}
+  if(P.mode==='air'){if(kr)kb.air=clamp((kb.air||0)+kr*120*dt,-170,170);IN.q.copy(P.ph0).multiply(boardQ(kb.air||0,0,0))}   // no ar: segurar a seta aponta mais (mais giro)
+  else{kb.air=0;kb.hd+=kr*120*dt;IN.q.copy(boardQ(kb.hd+hOff,edgeFor(kb.hd+hOff,K.ArrowUp?.6:.15),.04)).multiply(qAx(0,1,0,hOff*D2R))}
   IN.grab='';GKEYS.forEach((k,i)=>{if(K['Digit'+(i+1)])IN.grab=k});
 }
-// no ar o celular vira um "joystick": inclinar/apontar dá velocidade de giro; voltar ao centro completa o giro até o 180 mais próximo
-const dqA=new Qt(),eulA=new THREE.Euler();
+// no ar: quanto você aponta o celular além da posição do pulo define o giro (o maior ângulo vale, voltar não desfaz)
+const dqA=new Qt(),eulA=new THREE.Euler(),SPIN_STEPS=[25,60,95,130,165];   // graus pra 180, 360, 540, 720, 900
+function spinTarget(peak){const a=Math.abs(peak);let k=0;while(k<SPIN_STEPS.length&&a>=SPIN_STEPS[k])k++;return Math.sign(peak)*k*180}
 function airControl(dt){
   dqA.copy(P.ph0).invert().multiply(IN.q);eulA.setFromQuaternion(dqA,'YXZ');
-  const dy=-eulA.y*R2D,px=eulA.x,rz=eulA.z;
-  const sy=Math.abs(dy)>9?Math.sign(dy)*Math.min(1,(Math.abs(dy)-9)/40)*900:0;
-  if(sy)P.airYaw+=sy*dt;else{const tg=Math.round(P.airYaw/180)*180;P.airYaw+=clamp((tg-P.airYaw)*10,-720,720)*dt}
-  const sr=Math.abs(rz)>.55?Math.sign(rz)*Math.min(1,(Math.abs(rz)-.55)/.45)*9:0;
-  if(sr)P.airRoll+=sr*dt;else{const tg=Math.round(P.airRoll/TAU)*TAU;P.airRoll+=clamp((tg-P.airRoll)*8,-8,8)*dt}
-  const sf=Math.abs(px)>.55?Math.sign(px)*Math.min(1,(Math.abs(px)-.55)/.45)*9:0;
-  if(sf)P.airFlip+=sf*dt;else{const tg=Math.round(P.airFlip/TAU)*TAU;P.airFlip+=clamp((tg-P.airFlip)*8,-8,8)*dt}
+  const dy=-eulA.y*R2D;if(Math.abs(dy)>Math.abs(P.peak))P.peak=dy;
+  P.spinT=spinTarget(P.peak);
+  P.airYaw+=clamp((P.spinT-P.airYaw)*6,-560,560)*dt;   // gira suave até o alvo
 }
 
 /* ---- piloto automático (modo demo) ---- */
-const PLAN=[{s:0,g:'indy'},{s:180,g:''},{roll:1,g:''},{s:-360,g:'tail'},{slide:1},{flip:1,g:''},{s:360,g:'nose'},{roll:1,s:180,g:'stale'},{s:540,g:'indy'},{s:0,g:'stale'}];
+const PLAN=[{s:0,g:'indy'},{s:180,g:''},{s:-360,g:'tail'},{slide:1},{s:360,g:'nose'},{s:-180,g:'stale'},{s:540,g:'indy'},{s:0,g:'stale'}];
 const ai={st:'ride',t:0,side:1,i:0,hd:0,inAir:false,railed:false,tut:0};
 const plan=()=>PLAN[ai.i%PLAN.length];
 function next(){ai.i++;ai.st='ride';ai.t=0;ai.railed=false}
@@ -408,11 +405,11 @@ function aiAir(dt,doTrick){
   const pl=plan();
   if(!ai.inAir){ai.inAir=true;ai.cutAir=doTrick;ai.tS=doTrick?(pl.s||0):0;ai.tR=doTrick&&pl.roll?TAU:0;ai.tF=doTrick&&pl.flip?TAU:0}
   const s0=surf(P.p.x,P.p.z),tr=(P.v.y+Math.sqrt(Math.max(0,P.v.y*P.v.y+2*G*Math.max(0,P.p.y-s0))))/G;
-  const rem=ai.tS-P.airYaw,remR=ai.tR-P.airRoll,remF=ai.tF-P.airFlip;
-  IN.q.copy(P.ph0).multiply(boardQ(Math.abs(rem)>50?Math.sign(rem)*55:0,0,0,Math.abs(remR)>1.2?Math.sign(remR)*1.05:0,Math.abs(remF)>1.2?Math.sign(remF)*1.05:0));
+  const k=Math.abs(ai.tS)/180,ang=k?Math.sign(ai.tS)*(SPIN_STEPS[k-1]+8):0;
+  IN.q.copy(P.ph0).multiply(boardQ(P.airT>.08?ang:0,0,0));
   IN.grab=P.airT>.12&&tr>.18&&ai.cutAir?(pl.g||''):'';
   if(IN.grab&&!ai.cg&&capT<=0){cap('Segure o botão = grab');ai.cg=1}
-  if(ai.tS&&!ai.csp&&capT<=0){cap('Aponte o celular pro lado = gira');ai.csp=1}
+  if(ai.tS&&!ai.csp&&capT<=0){cap('Aponte o celular pro lado = gira (mais ângulo, mais giro)');ai.csp=1}
 }
 function aiStep(dt){
   ai.t+=dt;
@@ -420,7 +417,7 @@ function aiStep(dt){
   const ox=P.p.x-BT.x,oz=P.p.z-BT.z,rel=ox*BT.rx+oz*BT.rz,D=-(ox*BT.fx+oz*BT.fz),vlat=P.v.x*BT.rx+P.v.z*BT.rz;
   if(P.mode==='air'){aiAir(dt,MODE==='cable'?(ai.inAir?ai.cutAir:P.v.y>2.5):ai.st==='cut');return}
   if(ai.inAir){ai.inAir=false;ai.hd=norm180(headingOf(P.q)-BT.psi*R2D);if((P.airT>.4&&ai.cutAir)||ai.railed)next()}
-  const out=(hd,e,p)=>IN.q.copy(boardQ(hd-hOff,e,p));
+  const out=(hd,e,p)=>IN.q.copy(boardQ(hd,e,p)).multiply(qAx(0,1,0,hOff*D2R));
   if(P.mode==='rail'){
     if(!ai.cr){cap('Rail: prancha de lado');ai.cr=1}
     ai.railed=true;const o=P.rail,[,lz]=obsLocal(o,P.p.x,P.p.z),u=lz/o.L,base=Math.round(ai.hd/180)*180;
@@ -737,7 +734,7 @@ function update(dt){
   t+=dt;
   gatherInput(dt);
   if(P.mode==='air'){airControl(dt);qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi-P.airYaw*D2R)).multiply(P.q0rel).multiply(qAx(0,0,1,P.airRoll)).multiply(qAx(1,0,0,P.airFlip))}
-  else qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi-hOff*D2R)).multiply(IN.q);   // na água: 1:1 com o celular, relativo ao rumo do barco/cabo
+  else qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi)).multiply(IN.q).multiply(qAx(0,1,0,-hOff*D2R));   // na água: 1:1 com o celular, relativo ao rumo do barco/cabo
   P.q.slerp(qW,1-Math.exp(-dt*30));
   if(P.mode!=='air'){swNow=Math.abs(norm180(headingOf(P.q)-BT.psi*R2D))>90;if(swNow!==swSent&&conn&&conn.open){try{conn.send({t:'sw',v:swNow})}catch(e){}swSent=swNow}}
   const n_=6;for(let i=0;i<n_;i++)step(dt/n_);
@@ -833,7 +830,7 @@ function hud(dt){
   if(capT>0){capT-=dt;if(capT<=0)$('cap').classList.remove('on')}
   let lv='';
   if(liveT>0){liveT-=dt;lv=liveTxt}
-  else if(P.mode==='air'){const s=Math.round(Math.abs(P.spin*R2D)/180)*180,inv=Math.abs(P.rollZ)>2.5?'roll':Math.abs(P.flipX)>2.5?'flip':'';lv=[inv,s?s+'°':'',IN.grab?GN[IN.grab]:''].filter(Boolean).join(' + ')}
+  else if(P.mode==='air'){const s=Math.abs(P.spinT);lv=[s?(P.spinT>0?'FS ':'BS ')+s:'',IN.grab?GN[IN.grab]:''].filter(Boolean).join(' + ')}
   else if(P.mode==='rail'){const a=norm90(headingOf(P.q)-P.rail.psi*R2D);lv=Math.abs(a)<25?'50-50':Math.abs(a)>60?(a>0?'Boardslide':'Back boardslide'):'Lipslide'}
   else if(P.slideT>.2)lv=P.slideDir>0?'Slide':'Back slide';
   $('live').textContent=lv;

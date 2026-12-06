@@ -40,6 +40,7 @@ Só teclado — roda no Mac: `npx serve .` → `http://localhost:3000`
 - **Cable park**: cabo aéreo com torres, corda vindo de cima, kickers, rail e box.
 - Troque pelo botão **Pausa** (na tela ou no celular), pelo lobby ou pela tecla **M**. **Esc** pausa.
 - Na água o celular comanda a prancha 1:1 (apontar + borda), relativo ao rumo da lancha/cabo.
-- **No ar o celular vira joystick**: aponte pro lado pra girar (quanto mais angulado, mais rápido); volte ao centro e o giro completa até o 180/360 mais próximo. Inclinar forte pros lados = roll, bico pra cima/baixo = flip.
+- **No ar**: aponte o celular pro lado em relação à posição do pulo — ~25° = 180, ~60° = 360, ~95° = 540, ~130° = 720. O maior ângulo vale (voltar não desfaz) e a prancha gira suave até lá. Inverts (backroll etc.) desligados por enquanto.
+- **Switch**: depois de um 180 você não precisa virar o celular; inclinar pra direita continua sendo a direita e o topo do celular continua sendo a ponta da frente.
 - **Grabs**: só 4 botões — Nose, Tail, Indy, Stalefish. Quando você está **switch**, Nose e Tail trocam de lugar no celular.
 - Qualidade gráfica cai sozinha se o PC não aguentar 45 fps.
