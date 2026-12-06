@@ -35,9 +35,11 @@ Só teclado — roda no Mac: `npx serve .` → `http://localhost:3000`
 ## Ajustes (topo do script e função step)
 `U` velocidade do barco · `ROPE` corda · `WH`/`FACE` marola · coeficientes em `step()`: 300 (empuxo), .12 (planeio), 1.3 (placa), 2.2 (quilhas) · pop = `P.v.y+=3.6` em `doPop()`.
 
-## Modos (v4)
-- **Lancha**: lago com margem. A lancha anda numa pista fechada e faz curvas de 180°; a marola dela fica na água (as cristas abrem e perdem força com o tempo). Depois da curva você cruza a marola antiga — pule ela também (manobra ganha o prefixo **Roller**).
-- **Cable park**: cabo aéreo com torres, carrinho e corda vindo de cima; kickers, rail e box nas retas.
-- Troca no lobby ou com a tecla **M**. `?cable` na URL abre direto no cable park; `?demo` liga o piloto automático.
-- A direção do controle é **relativa ao rumo** da lancha/cabo: na curva você não precisa girar o celular junto.
-- Grabs segurados por mais tempo viram **Tweaked** (a prancha torce). Nos giros, o manete passa por trás das costas.
+## Modos (v5)
+- **Lancha**: lago comprido e infinito, a lancha anda reto (sem curva).
+- **Cable park**: cabo aéreo com torres, corda vindo de cima, kickers, rail e box.
+- Troque pelo botão **Pausa** (na tela ou no celular), pelo lobby ou pela tecla **M**. **Esc** pausa.
+- Na água o celular comanda a prancha 1:1 (apontar + borda), relativo ao rumo da lancha/cabo.
+- **No ar o celular vira joystick**: aponte pro lado pra girar (quanto mais angulado, mais rápido); volte ao centro e o giro completa até o 180/360 mais próximo. Inclinar forte pros lados = roll, bico pra cima/baixo = flip.
+- **Grabs**: só 4 botões — Nose, Tail, Indy, Stalefish. Quando você está **switch**, Nose e Tail trocam de lugar no celular.
+- Qualidade gráfica cai sozinha se o PC não aguentar 45 fps.

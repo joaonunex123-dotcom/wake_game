@@ -23,6 +23,7 @@ button.sm.on{background:#fff;color:#07202c}
 svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflow:visible}
 .z{fill:transparent;stroke:#07202c22;stroke-width:1}
 .z.on{fill:#ffcf3acc}
+.lb.big{font:800 13px system-ui;fill:#07202caa}
 .lb{font:700 11px system-ui;fill:#07202c88;text-anchor:middle;pointer-events:none}
 #mode{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-weight:700;font-size:15px;pointer-events:none;text-shadow:0 2px 6px #000a}
 #flash{position:fixed;inset:0;background:#ffcf3a;opacity:0;pointer-events:none;transition:opacity .15s}
@@ -42,6 +43,7 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
   <div id="st">Conectando…</div>
   <div class="bar">
     <button class="sm" id="cal">Calibrar</button>
+    <button class="sm" id="pz">❚❚ Pausa</button>
   </div>
   <div id="wrap">
     <!-- a prancha vista de cima: topo = nose, direita = toeside (rider regular) -->
@@ -50,20 +52,18 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
       <rect x="-50" y="-160" width="100" height="320" rx="50" fill="#f4f4f4" stroke="#0b0f14" stroke-width="3"/>
       <rect x="-5" y="-128" width="10" height="12" rx="3" fill="#ff5d4a" pointer-events="none"/>
       <g clip-path="url(#cl)">
-        <rect class="z" data-g="nose" x="-50" y="-160" width="100" height="45"/>
-        <rect class="z" data-g="melon" x="-50" y="-115" width="50" height="95"/>
-        <rect class="z" data-g="mute" x="0" y="-115" width="50" height="95"/>
-        <rect class="z" data-g="stale" x="-50" y="-20" width="50" height="95"/>
-        <rect class="z" data-g="indy" x="0" y="-20" width="50" height="95"/>
-        <rect class="z" data-g="tailfish" x="-50" y="75" width="50" height="85"/>
-        <rect class="z" data-g="tail" x="0" y="75" width="50" height="85"/>
+        <rect class="z" id="zTop" data-g="nose" x="-50" y="-160" width="100" height="70"/>
+        <rect class="z" data-g="stale" x="-50" y="-90" width="50" height="180"/>
+        <rect class="z" data-g="indy" x="0" y="-90" width="50" height="180"/>
+        <rect class="z" id="zBot" data-g="tail" x="-50" y="90" width="100" height="70"/>
       </g>
-      <rect x="-30" y="-70" width="60" height="20" rx="8" fill="#1d2733" pointer-events="none"/>
-      <rect x="-30" y="30" width="60" height="20" rx="8" fill="#1d2733" pointer-events="none"/>
-      <text class="lb" x="0" y="-136">NOSE</text>
-      <text class="lb" x="-25" y="-90">MELON</text><text class="lb" x="25" y="-90">MUTE</text>
-      <text class="lb" x="-25" y="10">STALE</text><text class="lb" x="25" y="10">INDY</text>
-      <text class="lb" x="-25" y="110">TAILFISH</text><text class="lb" x="25" y="110">TAIL</text>
+      <rect x="-30" y="-55" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
+      <rect x="-30" y="37" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
+      <text class="lb big" id="lTop" x="0" y="-118">NOSE</text>
+      <text class="lb big" transform="translate(-25,0) rotate(-90)" y="5">STALEFISH</text>
+      <text class="lb big" transform="translate(25,0) rotate(90)" y="5">INDY</text>
+      <text class="lb big" id="lBot" x="0" y="132">TAIL</text>
+      <text class="lb" id="lSw" x="0" y="-2"></text>
     </svg>
     <div id="mode">Na água: toque = pop</div>
   </div>
@@ -105,9 +105,11 @@ function tick(){
 setInterval(tick,16);
 
 function st(t,bad){const el=$('st');el.textContent=t;el.className=bad?'err':''}
-function setAir(v){air=v;$('mode').textContent=v?'No ar: segure onde quer pegar':'Na água: toque = pop';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
+function setSw(v){$('zTop').dataset.g=v?'tail':'nose';$('zBot').dataset.g=v?'nose':'tail';$('lTop').textContent=v?'TAIL':'NOSE';$('lBot').textContent=v?'NOSE':'TAIL';$('lSw').textContent=v?'SWITCH':''}
+function setAir(v){air=v;$('mode').textContent=v?'No ar: aponte pro lado = gira · segure um botão = grab':'Na água: toque = pop';if(!v)document.querySelectorAll('.z.on').forEach(z=>z.classList.remove('on'))}
 function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
 $('cal').onclick=calibrate;
+$('pz').onclick=()=>{if(conn&&conn.open)try{conn.send({t:'pause'})}catch(x){}};
 
 // toques: qualquer toque = pop; dedo parado numa zona no ar = grab
 const zoneAt=(x,y)=>{const el=document.elementFromPoint(x,y);return el&&el.classList&&el.classList.contains('z')?el.dataset.g:''};
@@ -124,7 +126,7 @@ function connect(code){
   peer.on('open',()=>{
     conn=peer.connect(PREFIX+code,{reliable:false,serialization:'json'});
     conn.on('open',()=>{st('Conectado · '+code);for(let i=0;i<3;i++)setTimeout(()=>{try{conn.send({t:'hello'})}catch(x){}},i*150);setTimeout(calibrate,400)});
-    conn.on('data',d=>{if(!d||d.t!=='fx')return;buzz(d.k);if(d.k==='air')setAir(true);else if(d.k==='land'||d.k==='crash'||d.k==='rail')setAir(false)});
+    conn.on('data',d=>{if(d&&d.t==='sw'){setSw(!!d.v);return}if(!d||d.t!=='fx')return;buzz(d.k);if(d.k==='air')setAir(true);else if(d.k==='land'||d.k==='crash'||d.k==='rail')setAir(false)});
     conn.on('close',()=>st('Desconectado — recarregue',true));
   });
   peer.on('error',e=>st(e.type==='peer-unavailable'?'Código não encontrado. Confira no PC.':'Erro: '+e.type,true));
