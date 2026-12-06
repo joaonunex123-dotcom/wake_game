@@ -396,19 +396,21 @@ function readPhone(dt){
   }
   if(P.mode!=='water'&&P.mode!=='rail')return;
   const sp=Math.hypot(P.v.x,P.v.z);let tgt;
+  // eixo de referência = direção em que você está indo (no switch, ao contrário); parado usa a direção do barco
+  const axis=(sp>2?Math.atan2(P.v.x,-P.v.z)*R2D-BT.psi*R2D:0)+(Math.abs(norm180(hOff))>90?180:0);
   switch(RS.st){
     case 'ride':{tgt=hOff+clamp(y,-100,100);
-      // embalo: a prancha só aponta até ~60° da direção em que você está indo; forçar muito contra derruba
-      if(sp>4){let vh=Math.atan2(P.v.x,-P.v.z)*R2D-BT.psi*R2D;if(Math.abs(norm180(RS.B-vh))>90)vh+=180;const df=norm180(tgt-vh);
+      // embalo: a prancha só aponta até ~45° da direção em que você está indo; forçar muito contra derruba
+      if(sp>4){const df=norm180(tgt-axis);
         if(Math.abs(df)>110&&sp>10&&Math.abs(RS.e)>.3){RS.agT=(RS.agT||0)+dt;if(RS.agT>.35){RS.agT=0;crash('foi contra o embalo');return}}else RS.agT=0;
-        tgt=vh+clamp(df,-45,45)}
-      if(P.mode==='water'&&Math.abs(y)>55&&Math.abs(RS.e)<.25&&sp>3){RS.st='slide';RS.dir=Math.sign(y);RS.slideT=0}break}
-    case 'slide':tgt=hOff+RS.dir*90;RS.slideT+=dt;
+        tgt=axis+clamp(df,-45,45)}
+      if(P.mode==='water'&&Math.abs(y)>55&&Math.abs(RS.e)<.3&&sp>1.5){RS.st='slide';RS.dir=Math.sign(y);RS.slideT=0}break}
+    case 'slide':tgt=axis+RS.dir*90;RS.slideT+=dt;   // prancha de lado em relação ao movimento
       if(Math.abs(y)>95&&Math.sign(y)===RS.dir)RS.st='s180';
-      else if(Math.abs(y)<45){if(RS.slideT>.4)award(RS.dir>0?'Slide':'Back slide',Math.round(120+RS.slideT*260));RS.st='ride'}break;
+      else if(Math.abs(y)<45||sp<1){if(RS.slideT>.4)award(RS.dir>0?'Slide':'Back slide',Math.round(120+RS.slideT*260));RS.st='ride'}break;
     case 'lock':tgt=hOff;if(Math.abs(y)<35)RS.st='ride';break;
-    case 's180':tgt=hOff+RS.dir*180;
-      if(Math.abs(norm180(RS.B-tgt))<12&&Math.abs(y)<40){hOff=norm180(hOff+RS.dir*180);RS.B=hOff+(RS.B-tgt);RS.st='ride';award('Surface 180',160)}break;
+    case 's180':tgt=axis+RS.dir*180;
+      if(Math.abs(norm180(RS.B-tgt))<12&&Math.abs(y)<40){hOff=norm180(hOff+RS.dir*180);RS.st='ride';award('Surface 180',160)}break;
   }
   RS.B+=norm180(tgt-RS.B)*Math.min(1,dt*(RS.st==='ride'?14:9));
 }
@@ -836,7 +838,7 @@ setMode(MODE);
 if(CAP){
   window.__step=n=>{for(let i=0;i<n;i++)frame(1/30)};
   window.__title=(h,p)=>{$('tH').textContent=h||'';$('tP').textContent=p||'';$('title').classList.toggle('on',!!h)};
-  window.__state=()=>({rst:RS.st,ry:RS.y,D:-((P.p.x-BT.x)*BT.fx+(P.p.z-BT.z)*BT.fz),hd:RS.B,psi:BT.psi*R2D,sr:hOff,aihd:ai.hd,t,mode:P.mode,score,st:ai.st,i:ai.i,x:P.p.x,y:P.p.y,vy:P.v.y,sp:Math.hypot(P.v.x,P.v.z),s:BT.s,segs:0,trick:$('tName').textContent+' '+$('tPts').textContent});
+  window.__state=()=>({vh:Math.atan2(P.v.x,-P.v.z)*R2D,rst:RS.st,ry:RS.y,D:-((P.p.x-BT.x)*BT.fx+(P.p.z-BT.z)*BT.fz),hd:RS.B,psi:BT.psi*R2D,sr:hOff,aihd:ai.hd,t,mode:P.mode,score,st:ai.st,i:ai.i,x:P.p.x,y:P.p.y,vy:P.v.y,sp:Math.hypot(P.v.x,P.v.z),s:BT.s,segs:0,trick:$('tName').textContent+' '+$('tPts').textContent});
   frame(1/30);
 }else{let last=performance.now(),ema=1/60,slowT=0,ql=0;
   const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;
