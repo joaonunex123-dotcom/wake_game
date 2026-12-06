@@ -69,22 +69,23 @@ kbd{background:#07202c14;border-radius:5px;padding:1px 6px;font:600 13px monospa
         <li>Escaneie o QR, toque em <b>Conectar</b>.</li>
         <li>Celular deitado, <b>em pé</b> (topo = bico), tela pra cima → <b>Calibrar</b>.</li>
         <li><b>Carving</b>: girar aponta a prancha, inclinar pros lados dá borda. Relativo à lancha/cabo.</li>
-        <li><b>Toe/Heel air</b>: abra, espere, cave apontando pra marola e dê o <b>pop</b> (puxão pra cima no celular) na crista. No flat é um <b>ollie</b>. No ar, torça o celular <b>rápido</b> (uns 20° bastam) = <b>180</b>; segure <b>INDY</b> = grab.</li>
+        <li><b>Toe/Heel air</b>: abra, espere, cave apontando pra marola e dê o <b>pop</b> (puxão pra cima no celular) na crista. No flat é um <b>ollie</b>. No ar, torça o celular <b>rápido</b> (uns 20° bastam) = <b>180</b>; toque e segure na <b>prancha</b> = grab (bico, rabeta, bordas).</li>
         <li><b>Slide</b>: com a prancha reta, aponte ~70° pro lado. Passou de ~95° vira <b>surface 180</b> (aí volte o celular pro centro, já está switch).</li>
       </ol>
       <div class="modes"><button id="mBoat">Lancha</button><button id="mCable">Cable park</button></div>
       <div class="url" id="url"></div>
       <div class="warn" id="warn" hidden></div>
-      <div class="keys">Teclado: <kbd>←</kbd><kbd>→</kbd> apontar (segurar = slide / 180) · <kbd>↑</kbd> cavar · <kbd>Espaço</kbd> pop · <kbd>1</kbd> indy · <kbd>M</kbd> modo · <kbd>Esc</kbd> pausa</div>
+      <div class="keys">Teclado: <kbd>←</kbd><kbd>→</kbd> apontar (segurar = slide / 180) · <kbd>↑</kbd> cavar · <kbd>Espaço</kbd> pop · <kbd>1</kbd>–<kbd>6</kbd> grabs · <kbd>M</kbd> modo · <kbd>Esc</kbd> pausa</div>
       <div style="margin-top:10px"><button id="kbd" class="ghost">Jogar no teclado</button></div>
     </div>
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.149.0/examples/jsm/"}}</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-<script>
+<script type="module">
+import * as THREE from 'three';import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';import {FBXLoader} from 'three/addons/loaders/FBXLoader.js';
 {
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search),DEMO=Q.has('demo'),CAP=Q.has('cap');
@@ -93,7 +94,12 @@ if(typeof THREE==='undefined'){document.body.innerHTML='<p style="padding:30px">
 const V3=THREE.Vector3,Qt=THREE.Quaternion,D2R=Math.PI/180,R2D=180/Math.PI;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,norm90=a=>((a%180)+270)%180-90,norm180=a=>((a%360)+540)%360-180;
 const GN={nose:'Nose',indy:'Indy',stale:'Stalefish',tail:'Tail'};
-const GKEYS=['indy','stale','tail','nose'];
+const GKEYS=['RB','LB','B','T','RF','LF'];   // teclas 1-6: indy, stale, tail, nose, mute, melon
+// zonas do celular (topo/baixo, direita/esquerda × frente/trás) → zona física da prancha → nome do grab
+const GZ={T:1,B:1,RF:1,RB:1,LF:1,LB:1},FLIP={T:'B',B:'T',RF:'LB',RB:'LF',LF:'RB',LB:'RF'};
+const PHYS={T:'nose',B:'tail',RF:'toeF',RB:'toeB',LF:'heelF',LB:'heelB'};
+const NAME_R={nose:'Nose',tail:'Tail',toeF:'Mute',toeB:'Indy',heelF:'Melon',heelB:'Stalefish'},NAME_S={nose:'Tail',tail:'Nose',toeF:'Indy',toeB:'Mute',heelF:'Stalefish',heelB:'Melon'};
+const physOf=(z,sw)=>z&&GZ[z]?PHYS[sw?FLIP[z]:z]:'';const grabName=(p,sw)=>(sw?NAME_S:NAME_R)[p]||'';
 const TAU=Math.PI*2,PZ=800;
 let MODE=Q.has('cable')?'cable':'boat';
 
@@ -257,7 +263,7 @@ function crash(msg){
   splash(P.p.x,P.p.y,P.p.z,320,4.5);ring(P.p.x,P.p.z,1.4);popUp('Wipeout',msg);fx('crash');saveBest();
 }
 function takeoff(kind,vy){
-  P.mode='air';P.airT=0;P.kind=kind;P.v.y=vy;P.sw=swNow;P.y0=RS.y;P.dyP=0;P.rate=0;P.spinT=0;P.airYaw=0;P.grabT=0;
+  P.mode='air';P.airT=0;P.kind=kind;P.v.y=vy;P.sw=swNow;P.y0=RS.y;P.dyP=0;P.rate=0;P.spinT=0;P.airYaw=0;P.grabT=0;P.grabs={};
   P.app=RS.e>.15?'Toeside':RS.e<-.15?'Heelside':'';
   P.perfect=kind==='lip'&&t-P.popAt<.13;
   if(kind==='lip'&&P.perfect)liveMsg('POP PERFEITO');else if(kind==='lip'&&t-P.popAt<.33)liveMsg('POP');
@@ -288,7 +294,7 @@ function land(){
   else if(spun){nm=sw+(P.app||'')+' 180';pts=320+P.airT*160}
   else if(P.kind==='lip'&&P.app){nm=sw+(big?'Big ':'')+P.app+' Air';pts=150+P.airT*160}
   else{nm=sw+(big?'Big Air':'Air');pts=100+P.airT*120}
-  if(P.grabT>.15){nm+=' Indy';pts+=150+P.grabT*350}
+  {let gk='',gt=0;for(const k in P.grabs)if(P.grabs[k]>gt){gt=P.grabs[k];gk=k}if(gt>.15){nm+=' '+(gt>.5?'Tweaked ':'')+grabName(gk,P.sw);pts+=150+gt*350}}
   if(P.perfect)pts+=100;nm=nm.replace(/^\s+/,'');
   award(nm+(ang<12?'  · limpo':''),Math.round(pts+(ang<12?50:0)+(P.sw?60:0)));
 }
@@ -328,7 +334,7 @@ function step(h){
     if(sdLake(P.p.x,P.p.z)>-2){crash('bateu na margem');return}
   }else if(P.mode==='air'){
     P.v.x+=F.x*.6*h;P.v.z+=F.z*.6*h;P.v.y+=(F.y-G)*h;limitSpeed(h);
-    P.p.addScaledVector(P.v,h);ropeFix(h,true);P.airT+=h;if(IN.grab==='indy')P.grabT+=h;
+    P.p.addScaledVector(P.v,h);ropeFix(h,true);P.airT+=h;{const gz=physOf(IN.grab,P.sw);if(gz){P.grabs[gz]=(P.grabs[gz]||0)+h;P.grabT+=h}}
     for(const o of objs)if(o.t!=='kick'&&P.v.y<0){const[lx,lz]=obsLocal(o,P.p.x,P.p.z);if(Math.abs(lx)<o.hw&&lz>=0&&lz<o.L&&P.p.y<=o.h+.08&&P.p.y>o.h-.35){P.mode='rail';P.rail=o;P.railT={};P.p.y=o.h;P.v.y=0;fx('rail');return}}
     const s=surf(P.p.x,P.p.z);if(P.p.y<=s&&P.v.y<0)land();
   }
@@ -373,14 +379,14 @@ const ph={on:false,seen:false,q:[0,0,0,1],g:'',p:null,last:-9};
 function phoneOut(boardHd,boardE,pitch){const sw=Math.abs(norm180(hOff))>90;IN.q.copy(boardQ(boardHd-hOff,sw?-boardE:boardE,sw?-pitch:pitch))}
 function gatherInput(dt){
   IN.grab='';
-  if(window.__force){phoneOut(window.__force.hd+hOff,window.__force.e,.04);return}
+  if(window.__force){phoneOut(window.__force.hd+hOff,window.__force.e,.04);IN.grab=window.__force.g||"";return}
   if(DEMO){aiStep(dt);return}
   if(ph.on&&t-ph.last<.6){IN.q.set(ph.q[0],ph.q[1],ph.q[2],ph.q[3]).normalize();IN.grab=ph.g;return}
   const kr=(K.ArrowRight?1:0)-(K.ArrowLeft?1:0);
   if(kr)kb.hd=clamp(kb.hd+kr*140*dt,-140,140);else kb.hd-=Math.sign(kb.hd)*Math.min(Math.abs(kb.hd),100*dt);
   if(P.mode==='air'&&kr)kb.hd=clamp(kb.hd+kr*500*dt,-140,140);
   phoneOut(kb.hd+hOff,edgeFor(RS.B,K.ArrowUp?.6:.15),.04);
-  if(K.Digit1||K.KeyI)IN.grab='indy';
+  GKEYS.forEach((z,i)=>{if(K['Digit'+(i+1)])IN.grab=z});
 }
 // leitura do celular → rumo, borda e bico da prancha (com o celular virado pro switch automaticamente)
 const eulP=new THREE.Euler();
@@ -423,7 +429,7 @@ function next(){ai.i++;ai.st='ride';ai.t=0}
 function aiStep(dt){
   ai.t+=dt;if(ai.hO===undefined)ai.hO=hOff;if(hOff!==ai.hO){ai.hd+=norm180(hOff-ai.hO);ai.hO=hOff}   // acompanha a troca pro switch
   if(P.mode==='crash'){ai.hd=0;IN.q.copy(boardQ(0,0,.04));ai.st='ride';ai.t=0;return}
-  if(P.mode==='air'){ai.wasAir=true;const pl=plan(),cut=ai.st==='cut';phoneOut(RS.B+(cut&&pl==='a180'&&P.airT>.12?30*ai.side:0),0,.04);if(cut&&pl==='indy'&&P.airT>.15&&P.v.y>-4)IN.grab='indy';if(cut&&pl==='a180'&&!ai.c180&&P.airT>.12){cap('Torça o celular rápido = 180');ai.c180=1}if(IN.grab&&!ai.ci){cap('Segure INDY = grab');ai.ci=1}return}
+  if(P.mode==='air'){ai.wasAir=true;const pl=plan(),cut=ai.st==='cut';phoneOut(RS.B+(cut&&pl==='a180'&&P.airT>.12?30*ai.side:0),0,.04);if(cut&&pl==='indy'&&P.airT>.15&&P.v.y>-4)IN.grab='RB';if(cut&&pl==='a180'&&!ai.c180&&P.airT>.12){cap('Torça o celular rápido = 180');ai.c180=1}if(IN.grab&&!ai.ci){cap('Toque e segure na prancha = grab');ai.ci=1}return}
   if(ai.wasAir){ai.wasAir=false;ai.hd=RS.B;if(P.airT>.3&&(ai.st==='cut'||ai.st==='ollie'))next()}
   const ox=P.p.x-BT.x,oz=P.p.z-BT.z,rel=ox*BT.rx+oz*BT.rz,D=-(ox*BT.fx+oz*BT.fz),vlat=P.v.x*BT.rx+P.v.z*BT.rz;
   let tgt=hOff,mag=.2;const s=ai.side,pl=plan();
@@ -481,7 +487,7 @@ function onData(d){
   if(d.t==='pause'){togglePause();return}
   if(d.t!=='in'||!Array.isArray(d.q)||d.q.length!==4)return;
   if(!ph.seen){ph.seen=true;ph.on=true;showLobby(false);setConn('Celular conectado')}
-  ph.last=t;ph.q=d.q.map(Number);ph.g=GN[d.g]?d.g:'';
+  ph.last=t;ph.q=d.q.map(Number);ph.g=GZ[d.g]?d.g:'';
   const p=+d.p||0;if(ph.p!==null&&p>ph.p)doPop();ph.p=p;
 }
 function fx(k){if(conn&&conn.open)try{conn.send({t:'fx',k})}catch(e){}}
@@ -563,9 +569,9 @@ const deckG=new THREE.Group();board.add(deckG);
  const logo=new THREE.Mesh(new THREE.BoxGeometry(.07,.004,.22),mat(0xff5d4a));logo.position.set(0,.06,-.46);deckG.add(logo);
  for(const z of[-.6,.6]){const fin=new THREE.Mesh(new THREE.BoxGeometry(.01,.05,.08),mat(0x16202a));fin.position.set(0,-.015,z);deckG.add(fin)}
  const Mb=mat(0x1c1f24,{roughness:.6}),Ms=mat(0xff5d4a,{roughness:.5});
- for(const z of[-.27,.27]){const bt=new THREE.Mesh(new THREE.BoxGeometry(.29,.16,.13),Mb);bt.position.set(.03,.13,z);bt.rotation.y=z<0?.16:-.16;bt.castShadow=true;deckG.add(bt);
-   const stp=new THREE.Mesh(new THREE.BoxGeometry(.2,.03,.145),Ms);stp.position.set(.05,.17,z);stp.rotation.y=bt.rotation.y;deckG.add(stp);
-   const hb=new THREE.Mesh(new THREE.BoxGeometry(.06,.2,.15),Mb);hb.position.set(-.13,.14,z);deckG.add(hb)}}
+ for(const z of[-.27,.27]){const bt=new THREE.Mesh(new THREE.BoxGeometry(.29,.16,.13),Mb);bt.userData.boot=1;bt.position.set(.03,.13,z);bt.rotation.y=z<0?.16:-.16;bt.castShadow=true;deckG.add(bt);
+   const stp=new THREE.Mesh(new THREE.BoxGeometry(.2,.03,.145),Ms);stp.userData.boot=1;stp.position.set(.05,.17,z);stp.rotation.y=bt.rotation.y;deckG.add(stp);
+   const hb=new THREE.Mesh(new THREE.BoxGeometry(.06,.2,.15),Mb);hb.userData.boot=1;hb.position.set(-.13,.14,z);deckG.add(hb)}}
 const rig=new THREE.Group();board.add(rig);
 const M_skin=mat(0xb8714b,{roughness:.55}),M_vest=mat(0xff5d4a,{roughness:.5}),M_short=mat(0x1b3555,{roughness:.85}),M_helm=mat(0xffcf3a,{roughness:.3}),M_gog=mat(0x0d1216,{roughness:.1,metalness:.7}),M_dark=mat(0x14181c,{roughness:.7}),M_strap=mat(0x111418,{roughness:.6});
 function latheG(prof,seg=18){const g=new THREE.LatheGeometry(prof.map(([rr,y])=>new THREE.Vector2(rr,y)),seg);g.translate(0,-.5,0);return g}
@@ -593,9 +599,9 @@ const head=new THREE.Group();rig.add(head);
 const grip=new THREE.Mesh(new THREE.CylinderGeometry(.02,.02,.34,10),M_dark);rig.add(grip);
 const Y=new V3(0,1,0);
 function setLimb(m,a,b){m.position.copy(a).add(b).multiplyScalar(.5);tmp.copy(b).sub(a);const L=tmp.length();m.scale.set(1,Math.max(.01,L),1);m.quaternion.setFromUnitVectors(Y,tmp.normalize())}
-const GP={nose:[0,.07,-.66,1],indy:[.19,.07,.06,0],stale:[-.19,.07,.1,0],tail:[0,.07,.66,0]};
+const GP={nose:[0,.07,-.66,1],tail:[0,.07,.66,0],toeF:[.19,.07,-.2,1],toeB:[.19,.07,.06,0],heelF:[-.19,.07,-.2,1],heelB:[-.19,.07,.1,0]};
 // tweak (estilo) de cada grab: [pitch, roll] da prancha em relação ao corpo
-const TW={nose:[.45,0],indy:[.25,-.5],stale:[-.25,.45],tail:[-.45,0]};
+const TW={nose:[.45,0],tail:[-.45,0],toeF:[-.2,-.4],toeB:[.25,-.5],heelF:[.15,.55],heelB:[-.25,.45]};
 const T1=new V3(),T2=new V3(),M4=new THREE.Matrix4(),Zx=new V3(),Zy=new V3(),Zz=new V3(),BX=new V3(),BY=new V3(),BZ=new V3();
 function ik(root,target,l1,l2,pole,mid,end){
   T1.copy(target).sub(root);let d=T1.length();T1.multiplyScalar(1/(d||1));d=clamp(d,.02,l1+l2-.003);
@@ -607,26 +613,25 @@ function basis(yAxis,xHint){Zy.copy(yAxis).normalize();Zx.copy(xHint).addScaledV
 const pv={};['H','hf','hb','kf','kb','af','ab','up','sh','sf','sb','ef','eb','wf','wb','tf','tb','hnd','ax','fw','rope','look','pole','end','hc','nk','gp','pv0'].forEach(k=>pv[k]=new V3());
 const handleLocal=pv.hnd,tweakQ=new Qt(),tweakT=new Qt(),PIV=new V3(0,.12,0),eul=new THREE.Euler();
 function pose(dt){
-  const air=P.mode==='air',g=air?IN.grab:'',gp0=GP[g],sw=air?P.sw:swNow,e=P.mode==='water'?edgeOf():0;
-  const gp=gp0&&(sw?[gp0[0],gp0[1],-gp0[2],1-gp0[3]]:gp0);   // switch: o bico vira a rabeta e troca a mão
+  const air=P.mode==='air',sw=air?P.sw:swNow,g=air?physOf(IN.grab,sw):'',gp=GP[g],e=P.mode==='water'?edgeOf():0;   // zona física: a mão mais perto pega
   // tweak visual da prancha durante o grab (cresce com o tempo segurando)
-  const tw=TW[g],hold=g?P.grabT:0,amt=Math.min(1,hold*3);
-  eul.set(tw?tw[0]*amt*(sw?-1:1):0,0,tw?tw[1]*amt:0);tweakT.setFromEuler(eul);tweakQ.slerp(tweakT,1-Math.exp(-dt*12));
+  const tw=TW[g],hold=g?(P.grabs[g]||0):0,amt=Math.min(1,hold*3);
+  eul.set(tw?tw[0]*amt:0,0,tw?tw[1]*amt:0);tweakT.setFromEuler(eul);tweakQ.slerp(tweakT,1-Math.exp(-dt*12));
   deckG.quaternion.copy(tweakQ);deckG.position.copy(PIV).sub(T1.copy(PIV).applyQuaternion(tweakQ));
   // agachamento com mola: absorve pouso, prepara o pop, encolhe no ar e no grab
   let tgt=.2+Math.min(.3,Math.abs(e)*.4)+(air?.28:0)+(gp?.42:0)+(P.mode==='rail'?.18:0);
   if(P.popAnim>0){P.popAnim-=dt;tgt=P.popAnim>.11?.6:-.12}
   P.crv+=((tgt-P.cr)*150-P.crv*16)*dt;P.cr=clamp(P.cr+P.crv*dt,-.15,1);
-  const c=P.cr,hy=.17+.88*(.92-.5*c),load=P.mode==='water'?clamp(P.T/60,0,1):0;
+  const AY=RIG.ok?.055+RIG.ankleH:.19,LL=RIG.ok?RIG.thigh+RIG.shin:.88,c=P.cr,hy=AY-.02+LL*(.92-.5*c),load=P.mode==='water'?clamp(P.T/60,0,1):0;
   pv.H.set(air?.02:clamp(e*.3,-.16,.16)-.02,hy,load*.06);
   pv.hf.copy(pv.H).add(T1.set(0,-.03,-.1));pv.hb.copy(pv.H).add(T1.set(0,-.03,.1));
-  pv.af.set(.03,.19,-.27).applyQuaternion(tweakQ).add(deckG.position);pv.ab.set(.03,.19,.27).applyQuaternion(tweakQ).add(deckG.position);
+  pv.af.set(.03,AY,-.27).applyQuaternion(tweakQ).add(deckG.position);pv.ab.set(.03,AY,.27).applyQuaternion(tweakQ).add(deckG.position);
   ik(pv.hf,pv.af,.44,.44,pv.pole.set(1,.1,-.3),pv.kf,pv.end);ik(pv.hb,pv.ab,.44,.44,pv.pole.set(1,.1,.3),pv.kb,pv.end);
   // tronco
   const lX=(air?.1:-e*.25)+.38*c,lZ=load*.18;
   pv.up.set(lX,1,lZ).normalize();
   const twi=air?.12:.38;pv.fw.set(Math.cos(twi),0,-Math.sin(twi));
-  basis(pv.up,pv.fw);BX.copy(Zx);BY.copy(Zy);BZ.copy(Zz);
+  basis(pv.up,pv.fw);BX.copy(Zx);BY.copy(Zy);BZ.copy(Zz);bodyM.copy(M4);
   torso.position.copy(pv.H);torso.quaternion.setFromRotationMatrix(M4);torso.scale.set(.8,.59,1.22);
   for(const[s_,y]of straps){s_.position.copy(pv.H).addScaledVector(BY,y);s_.quaternion.setFromRotationMatrix(M4).multiply(qFlat);const rr=.16+(y>.3?.008:-.01);s_.scale.set(rr*.82,rr*1.24,.3)}
   zip.position.copy(pv.H).addScaledVector(BY,.3).addScaledVector(BX,.125);zip.quaternion.setFromRotationMatrix(M4);
@@ -655,8 +660,60 @@ function pose(dt){
   Bd.elF.position.copy(pv.ef);Bd.elB.position.copy(pv.eb);Bd.hdF.position.copy(pv.wf);Bd.hdB.position.copy(pv.wb);Bd.soF.position.copy(pv.sf);Bd.soB.position.copy(pv.sb);
   setLimb(Bd.neck,pv.nk,T1.copy(pv.hc).addScaledVector(BY,-.07));
   grip.position.copy(handleLocal);grip.quaternion.setFromUnitVectors(Y,pv.ax);
+  if(RIG.ok)rigDrive();
 }
 const qFlat=new Qt().setFromAxisAngle(new V3(1,0,0),Math.PI/2);
+/* ================= boneco com esqueleto (personagem do Mixamo em models/rider.glb ou .fbx) ================= */
+const RIG={ok:false},bodyM=new THREE.Matrix4();
+const BN=['Hips','Head','LeftArm','LeftForeArm','LeftHand','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','LeftToeBase','RightUpLeg','RightLeg','RightFoot','RightToeBase'];
+function findBone(root,name){let f=null;root.traverse(o=>{if(!f&&o.isBone&&(o.name===name||o.name.endsWith(':'+name)||o.name==='mixamorig'+name||o.name.endsWith('_'+name)))f=o});return f}
+const wp=(o,v)=>o.getWorldPosition(v);
+function setupRig(obj){
+  const b={};for(const nm of BN){b[nm]=findBone(obj,nm);if(!b[nm])throw new Error('faltou o osso '+nm)}
+  const tg=new THREE.Group(),holder=new THREE.Group();tg.add(holder);holder.add(obj);tg.updateMatrixWorld(true);
+  let box=new THREE.Box3().setFromObject(obj);const sc=1.78/Math.max(.01,box.max.y-box.min.y);obj.scale.multiplyScalar(sc);tg.updateMatrixWorld(true);box=new THREE.Box3().setFromObject(obj);
+  const P_=k=>wp(b[k],new V3());
+  const lf=P_('LeftUpLeg').sub(P_('RightUpLeg')).setY(0).normalize(),up0=new V3(0,1,0),fw0=new V3().crossVectors(lf,up0).normalize();
+  RIG.restBasis=new THREE.Matrix4().makeBasis(fw0,up0,lf);RIG.hipsQ=b.Hips.getWorldQuaternion(new Qt());
+  RIG.thigh=P_('LeftUpLeg').distanceTo(P_('LeftLeg'));RIG.shin=P_('LeftLeg').distanceTo(P_('LeftFoot'));
+  RIG.ua=P_('LeftArm').distanceTo(P_('LeftForeArm'));RIG.fa=P_('LeftForeArm').distanceTo(P_('LeftHand'));
+  RIG.ankleH=Math.max(.04,P_('LeftFoot').y-box.min.y);RIG.foot=P_('LeftFoot').distanceTo(P_('LeftToeBase'));
+  const ch=[['LeftUpLeg','LeftLeg'],['LeftLeg','LeftFoot'],['LeftFoot','LeftToeBase'],['RightUpLeg','RightLeg'],['RightLeg','RightFoot'],['RightFoot','RightToeBase'],
+    ['LeftArm','LeftForeArm'],['LeftForeArm','LeftHand'],['RightArm','RightForeArm'],['RightForeArm','RightHand']];
+  for(const[a,c]of ch){b[a].userData.restQ=b[a].quaternion.clone();b[a].userData.cdir=b[c].position.clone().normalize()}
+  obj.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false;if(o.material){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{if(m.map)m.map.encoding=THREE.sRGBEncoding;m.needsUpdate=true})}}});
+  tg.remove(holder);rig.add(holder);RIG.b=b;RIG.ok=true;
+  [...Object.values(Bd),torso,pelvis,head,zip,...straps.map(s_=>s_[0])].forEach(o=>o.visible=false);
+  deckG.traverse(o=>{if(o.userData.boot)o.visible=false});
+}
+const qp=new Qt(),qr=new Qt(),qd=new Qt(),qw2=new Qt(),q3=new Qt(),p0=new V3(),d1=new V3(),d2=new V3(),tA=new V3(),tB=new V3(),tC=new V3(),tD=new V3(),Mfix=new THREE.Matrix4(),Mt=new THREE.Matrix4(),nZ=new V3();
+function aim(bone,targetW){   // gira o osso (a partir da pose de repouso) pra que ele aponte pro alvo
+  bone.parent.getWorldQuaternion(qp);qr.copy(qp).multiply(bone.userData.restQ);
+  bone.getWorldPosition(p0);d1.copy(bone.userData.cdir).applyQuaternion(qr).normalize();d2.copy(targetW).sub(p0).normalize();
+  qd.setFromUnitVectors(d1,d2);qw2.copy(qd).multiply(qr);bone.quaternion.copy(qp.invert().multiply(qw2));bone.updateMatrixWorld(true);
+}
+function limb2(up,mid,end,targetLocal,l1,l2,pole){
+  board.worldToLocal(up.getWorldPosition(tA));ik(tA,targetLocal,l1,l2,pole,tB,tC);
+  aim(up,board.localToWorld(tB.clone()));aim(mid,board.localToWorld(tC.clone()));
+}
+function rigDrive(){
+  const b=RIG.b;board.updateMatrixWorld(true);
+  // quadril: mesma orientação do corpo procedural (frente = lado do pé, cima = coluna)
+  nZ.copy(BZ).negate();Mt.makeBasis(BX,BY,nZ);Mfix.copy(Mt).multiply(tmpM.copy(RIG.restBasis).invert());
+  q3.setFromRotationMatrix(Mfix).multiply(RIG.hipsQ);board.getWorldQuaternion(qw2);qw2.multiply(q3);
+  b.Hips.parent.getWorldQuaternion(qp);b.Hips.quaternion.copy(qp.invert().multiply(qw2));
+  b.Hips.parent.worldToLocal(b.Hips.position.copy(board.localToWorld(tD.copy(pv.H))));b.Hips.updateMatrixWorld(true);
+  // pernas (esquerda = pé da frente) e pés apontando pros dedos
+  limb2(b.LeftUpLeg,b.LeftLeg,b.LeftFoot,pv.af,RIG.thigh,RIG.shin,pv.pole.set(1,.1,-.3));
+  limb2(b.RightUpLeg,b.RightLeg,b.RightFoot,pv.ab,RIG.thigh,RIG.shin,pv.pole.set(1,.1,.3));
+  for(const[f,a,dz]of[[b.LeftFoot,pv.af,.16],[b.RightFoot,pv.ab,-.16]]){tD.set(Math.cos(dz),0,Math.sin(dz)).applyQuaternion(tweakQ).multiplyScalar(RIG.foot).add(a);tD.y-=RIG.ankleH*.6;aim(f,board.localToWorld(tD))}
+  // braços até o manete / grab
+  limb2(b.LeftArm,b.LeftForeArm,b.LeftHand,pv.tf,RIG.ua,RIG.fa,pv.pole.set(-.25,-1,-.6));
+  limb2(b.RightArm,b.RightForeArm,b.RightHand,pv.tb,RIG.ua,RIG.fa,pv.pole.set(-.25,-1,.6));
+}
+const tmpM=new THREE.Matrix4();
+(async()=>{for(const[u,L]of[['models/rider.glb',GLTFLoader],['models/rider.fbx',FBXLoader]]){
+  try{const r=await fetch(u,{method:'HEAD'});if(!r.ok)continue;const o=await new L().loadAsync(u);setupRig(o.scene||o);console.log('boneco carregado:',u);return}catch(e){console.warn('modelo',u,e&&e.message)}}})();
 // corda (amarela, grossa o bastante pra ver)
 const RN=26,ropeI=new THREE.InstancedMesh(new THREE.CylinderGeometry(.016,.016,1,6),mat(0xf2c230,{roughness:.5,emissive:0x3a2a00}),RN);ropeI.frustumCulled=false;ropeI.castShadow=true;scene.add(ropeI);
 const rpA=new V3(),rpB=new V3(),rpQ=new Qt(),rpS=new V3(),rpM=new THREE.Matrix4();
@@ -757,6 +814,7 @@ function render(dt){
   tmp.set(P.p.x+cfx*9,1+Math.max(0,P.p.y)*.6,P.p.z+cfz*9);if(firstFrame)camLook.copy(tmp);else camLook.lerp(tmp,k);firstFrame=false;
   P.shake=Math.max(0,P.shake-dt*1.5);
   if(P.shake>0){cam.position.x+=(Math.random()-.5)*P.shake*.3;cam.position.y+=(Math.random()-.5)*P.shake*.3}
+  if(window.__cam){const c=window.__cam;cam.position.set(P.p.x+c[0],P.p.y+c[1],P.p.z+c[2]);camLook.set(P.p.x,P.p.y+.9,P.p.z)}
   cam.lookAt(camLook);
   cam.fov+=(clamp(56+(sp-10)*.9,54,70)-cam.fov)*Math.min(1,dt*2);cam.updateProjectionMatrix();
   sky.position.copy(cam.position);
@@ -816,7 +874,7 @@ function render(dt){
     const s=Math.round(Math.min(W,H)*.27);box.style.display='block';box.style.width=box.style.height=s+'px';
     phone.quaternion.copy(IN.q);const g=P.mode==='air'?IN.grab:'';
     const key=g+(swNow?'s':'');if(key!==lastPhoneG){drawPhoneScreen(g,swNow);phoneTex.needsUpdate=true;lastPhoneG=key}
-    $('pipLbl').textContent=g?GN[g]:'seu celular';
+    $('pipLbl').textContent=g?grabName(physOf(g,P.sw),P.sw):'seu celular';
     renderer.setScissorTest(true);renderer.setScissor(16,16,s,s);renderer.setViewport(16,16,s,s);renderer.render(pipScene,pipCam);renderer.setScissorTest(false);
   }else box.style.display='none';
 }
@@ -828,7 +886,7 @@ function hud(dt){
   if(capT>0){capT-=dt;if(capT<=0)$('cap').classList.remove('on')}
   let lv='';
   if(liveT>0){liveT-=dt;lv=liveTxt}
-  else if(P.mode==='air')lv=(P.kind==='ollie'?'Ollie':P.app?P.app+(P.spinT?' 180':' Air'):'Air')+(IN.grab==='indy'?' + Indy':'');
+  else if(P.mode==='air')lv=(P.kind==='ollie'?'Ollie':P.app?P.app+(P.spinT?' 180':' Air'):'Air')+(physOf(IN.grab,P.sw)?' + '+grabName(physOf(IN.grab,P.sw),P.sw):'');
   else if(P.mode==='rail'){const a=norm90(RS.B-(P.rail.psi-BT.psi)*R2D);lv=Math.abs(a)<25?'50-50':Math.abs(a)>60?(a>0?'Boardslide':'Back boardslide'):'Lipslide'}
   else if(RS.st==='slide')lv=RS.dir>0?'Slide':'Back slide';else if(RS.st==='s180')lv='Surface 180';
   $('live').textContent=lv;

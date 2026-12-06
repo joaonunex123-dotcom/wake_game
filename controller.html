@@ -25,8 +25,7 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
 .z.on{fill:#ffcf3acc}
 .lb.big{font:800 13px system-ui;fill:#07202caa}
 .lb{font:700 11px system-ui;fill:#07202c88;text-anchor:middle;pointer-events:none}
-#indy{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);width:min(70vw,320px);height:min(22vh,150px);border-radius:28px;font:900 34px system-ui;letter-spacing:.08em;background:#ffcf3a;color:#07202c;box-shadow:0 10px 30px #0006;touch-action:none}
-#indy.on{background:#fff;transform:translateX(-50%) scale(.96)}
+#board{touch-action:none}
 #mode{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-weight:700;font-size:15px;pointer-events:none;text-shadow:0 2px 6px #000a}
 #flash{position:fixed;inset:0;background:#ffcf3a;opacity:0;pointer-events:none;transition:opacity .15s}
 #msg{min-height:1.4em;color:#ffcf3a;font-weight:600}
@@ -51,15 +50,22 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
     <!-- a prancha vista de cima: topo = nose, direita = toeside (rider regular) -->
     <svg viewBox="-60 -170 120 340" id="board">
       <defs><clipPath id="cl"><rect x="-50" y="-160" width="100" height="320" rx="50"/></clipPath></defs>
-      <rect x="-50" y="-160" width="100" height="320" rx="50" fill="#f4f4f4" stroke="#0b0f14" stroke-width="3"/>
+      <rect x="-50" y="-160" width="100" height="320" rx="50" fill="#f4f4f4" pointer-events="none"/>
+      <g clip-path="url(#cl)">
+        <rect class="z" data-z="T" x="-50" y="-160" width="100" height="85"/>
+        <rect class="z" data-z="B" x="-50" y="75" width="100" height="85"/>
+        <rect class="z" data-z="LF" x="-50" y="-75" width="50" height="75"/><rect class="z" data-z="RF" x="0" y="-75" width="50" height="75"/>
+        <rect class="z" data-z="LB" x="-50" y="0" width="50" height="75"/><rect class="z" data-z="RB" x="0" y="0" width="50" height="75"/>
+      </g>
+      <rect x="-50" y="-160" width="100" height="320" rx="50" fill="none" stroke="#0b0f14" stroke-width="3" pointer-events="none"/>
       <rect x="-5" y="-128" width="10" height="12" rx="3" fill="#ff5d4a" pointer-events="none"/>
       <rect x="-30" y="-55" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
       <rect x="-30" y="37" width="60" height="18" rx="8" fill="#1d2733" pointer-events="none"/>
-      <text class="lb big" x="0" y="-8">PUXÃO</text><text class="lb big" x="0" y="10">= POP</text>
-      <text class="lb big" id="lSw" x="0" y="-100"></text>
+      <text class="lb big" x="0" y="-135">NOSE</text><text class="lb big" x="0" y="145">TAIL</text>
+      <text class="lb" id="lRF" x="25" y="-22">MUTE</text><text class="lb" id="lRB" x="25" y="30">INDY</text><text class="lb" id="lLF" x="-25" y="-22">MELON</text><text class="lb" id="lLB" x="-25" y="30">STALE</text>
+      <text class="lb big" id="lSw" x="0" y="-92"></text>
     </svg>
-    <button id="indy">INDY</button>
-    <div id="mode">Pop: dê um puxão pra cima no celular</div>
+    <div id="mode">Pop: puxão pra cima · no ar: segure na prancha = grab</div>
   </div>
 </div>
 <div id="flash"></div>
@@ -92,25 +98,27 @@ addEventListener('devicemotion',e=>{
   if(a&&a.z!=null&&Math.abs(a.z)>12&&now-lastJ>500)doPop(now);   // puxão = pop
 });
 function doPop(now){lastJ=now||performance.now();pops++;$('flash').style.opacity=.5;setTimeout(()=>$('flash').style.opacity=0,90)}
-const grabNow=()=>indyDown?'indy':'';
+const grabNow=()=>curZ;
 function tick(){
   if(conn&&conn.open){const q=boardQ();try{conn.send({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:grabNow()})}catch(x){}}
 }
 setInterval(tick,16);
 
 function st(t,bad){const el=$('st');el.textContent=t;el.className=bad?'err':''}
-function setSw(v){$('lSw').textContent=v?'SWITCH':''}
+function setSw(v){$('lSw').textContent=v?'SWITCH':'';const L=v?['MELON','STALE','MUTE','INDY']:['MUTE','INDY','MELON','STALE'];['lRF','lRB','lLF','lLB'].forEach((k,i)=>$(k).textContent=L[i])}
 function setAir(v){air=v;$('mode').textContent=v?'No ar: segure INDY · torça rápido = 180':'Puxão pra cima = pop · aponte 55° = slide · 95° = surface 180';}
 function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
 $('cal').onclick=calibrate;
 $('pz').onclick=()=>{if(conn&&conn.open)try{conn.send({t:'pause'})}catch(x){}};
 
 // toques: qualquer toque = pop; dedo parado numa zona no ar = grab
-// botão único: segurar = indy grab (o pop é pelo movimento do celular)
-let indyDown=false;const ib=$('indy');
-const setIndy=v=>{indyDown=v;ib.classList.toggle('on',v)};
-ib.addEventListener('pointerdown',e=>{e.preventDefault();ib.setPointerCapture&&ib.setPointerCapture(e.pointerId);setIndy(true)});
-ib.addEventListener('pointerup',()=>setIndy(false));ib.addEventListener('pointercancel',()=>setIndy(false));
+// grabs: toque e segure numa parte da prancha (bico, rabeta, bordas frente/trás); arrastar troca a zona
+const ptrs=new Map();let curZ='';const bd=$('board');
+function zoneAt(x,y){const el=document.elementFromPoint(x,y);return el&&el.dataset&&el.dataset.z||''}
+function refreshZ(){let z='';for(const v of ptrs.values())if(v)z=v;curZ=z;document.querySelectorAll('.z').forEach(r=>r.classList.toggle('on',r.dataset.z===z))}
+bd.addEventListener('pointerdown',e=>{e.preventDefault();ptrs.set(e.pointerId,zoneAt(e.clientX,e.clientY));refreshZ()});
+addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId)){ptrs.set(e.pointerId,zoneAt(e.clientX,e.clientY));refreshZ()}});
+const up=e=>{ptrs.delete(e.pointerId);refreshZ()};addEventListener('pointerup',up);addEventListener('pointercancel',up);
 
 function connect(code){
   if(typeof Peer==='undefined'){st('Conexão não carregou (sem internet?)',true);return}
