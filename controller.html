@@ -100,7 +100,7 @@ setInterval(tick,16);
 
 function st(t,bad){const el=$('st');el.textContent=t;el.className=bad?'err':''}
 function setSw(v){$('lSw').textContent=v?'SWITCH':''}
-function setAir(v){air=v;$('mode').textContent=v?'No ar: segure INDY · gire rápido ~45° = 180':'Puxão pra cima = pop · aponte 55° = slide · 95° = surface 180';}
+function setAir(v){air=v;$('mode').textContent=v?'No ar: segure INDY · torça rápido = 180':'Puxão pra cima = pop · aponte 55° = slide · 95° = surface 180';}
 function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
 $('cal').onclick=calibrate;
 $('pz').onclick=()=>{if(conn&&conn.open)try{conn.send({t:'pause'})}catch(x){}};

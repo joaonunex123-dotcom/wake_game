@@ -69,7 +69,7 @@ kbd{background:#07202c14;border-radius:5px;padding:1px 6px;font:600 13px monospa
         <li>Escaneie o QR, toque em <b>Conectar</b>.</li>
         <li>Celular deitado, <b>em pé</b> (topo = bico), tela pra cima → <b>Calibrar</b>.</li>
         <li><b>Carving</b>: girar aponta a prancha, inclinar pros lados dá borda. Relativo à lancha/cabo.</li>
-        <li><b>Toe/Heel air</b>: abra, espere, cave apontando pra marola e dê o <b>pop</b> (puxão pra cima no celular) na crista. No flat é um <b>ollie</b>. No ar, gire o celular <b>rápido</b> ~45° = <b>180</b>; segure <b>INDY</b> = grab.</li>
+        <li><b>Toe/Heel air</b>: abra, espere, cave apontando pra marola e dê o <b>pop</b> (puxão pra cima no celular) na crista. No flat é um <b>ollie</b>. No ar, torça o celular <b>rápido</b> (uns 20° bastam) = <b>180</b>; segure <b>INDY</b> = grab.</li>
         <li><b>Slide</b>: com a prancha reta, aponte ~70° pro lado. Passou de ~95° vira <b>surface 180</b> (aí volte o celular pro centro, já está switch).</li>
       </ol>
       <div class="modes"><button id="mBoat">Lancha</button><button id="mCable">Cable park</button></div>
@@ -312,9 +312,9 @@ function step(h){
     // prancha: desliza fácil pra frente; de lado só segura se tiver borda do lado certo
     const Bw=(RS.B+BT.psi*R2D)*D2R,fx=Math.sin(Bw),fz=-Math.cos(Bw),rx=-fz,rz=fx,e=RS.e;
     const vl=P.v.x*fx+P.v.z*fz,vn=P.v.x*rx+P.v.z*rz,g=Math.min(1,Math.abs(e)/.45),ok=e*vn<=0;
-    const flat=RS.st!=='ride',kN=flat?1.6:1.2+(ok?30:4)*g;
+    const flat=RS.st!=='ride',kN=flat?1.6:1.2+(ok?18:4)*g;   // grip menor = a prancha carrega o embalo
     const lat=-kN*vn;   // força lateral que a borda faz na água
-    const fl=-(.3*vl+.009*vl*Math.abs(vl))-.2*g*vl-.22*Math.abs(lat)*Math.sign(vl);   // cavar custa energia: quanto mais força de lado, mais freia
+    const fl=-(.2*vl+.006*vl*Math.abs(vl))-.12*g*vl-.06*Math.abs(lat)*Math.sign(vl);   // cavar custa energia: quanto mais força de lado, mais freia
     if(!flat&&!ok&&Math.abs(e)>.42&&Math.abs(vn)>4.5){crash('pegou a borda');return}
     P.v.x+=(F.x+fl*fx+lat*rx)*h;P.v.z+=(F.z+fl*fz+lat*rz)*h;
     limitSpeed(h);
@@ -390,15 +390,19 @@ function readPhone(dt){
   RS.e=clamp(e,-.9,.9);RS.p=clamp(p,-.5,.5);RS.y=y;
   if(P.mode==='air'){
     const dy=norm180(y-P.y0),rate=(dy-P.dyP)/Math.max(dt,1e-3);P.dyP=dy;P.rate=P.rate*.5+rate*.5;
-    if(!P.spinT&&Math.abs(dy)>45&&Math.abs(P.rate)>250&&Math.sign(P.rate)===Math.sign(dy))P.spinT=Math.sign(dy)*180;   // devagar não gira
+    if(!P.spinT&&Math.abs(dy)>20&&Math.abs(P.rate)>300&&Math.sign(P.rate)===Math.sign(dy))P.spinT=Math.sign(dy)*180;   // vale a velocidade do giro, não o ângulo; devagar não gira
     P.airYaw+=clamp((P.spinT-P.airYaw)*9,-480,480)*dt;
     return;
   }
   if(P.mode!=='water'&&P.mode!=='rail')return;
   const sp=Math.hypot(P.v.x,P.v.z);let tgt;
   switch(RS.st){
-    case 'ride':tgt=hOff+clamp(y,-80,80);
-      if(P.mode==='water'&&Math.abs(y)>55&&Math.abs(RS.e)<.25&&sp>3){RS.st='slide';RS.dir=Math.sign(y);RS.slideT=0}break;
+    case 'ride':{tgt=hOff+clamp(y,-100,100);
+      // embalo: a prancha só aponta até ~60° da direção em que você está indo; forçar muito contra derruba
+      if(sp>4){let vh=Math.atan2(P.v.x,-P.v.z)*R2D-BT.psi*R2D;if(Math.abs(norm180(RS.B-vh))>90)vh+=180;const df=norm180(tgt-vh);
+        if(Math.abs(df)>110&&sp>10&&Math.abs(RS.e)>.3){RS.agT=(RS.agT||0)+dt;if(RS.agT>.35){RS.agT=0;crash('foi contra o embalo');return}}else RS.agT=0;
+        tgt=vh+clamp(df,-45,45)}
+      if(P.mode==='water'&&Math.abs(y)>55&&Math.abs(RS.e)<.25&&sp>3){RS.st='slide';RS.dir=Math.sign(y);RS.slideT=0}break}
     case 'slide':tgt=hOff+RS.dir*90;RS.slideT+=dt;
       if(Math.abs(y)>95&&Math.sign(y)===RS.dir)RS.st='s180';
       else if(Math.abs(y)<45){if(RS.slideT>.4)award(RS.dir>0?'Slide':'Back slide',Math.round(120+RS.slideT*260));RS.st='ride'}break;
@@ -415,9 +419,9 @@ const ai={st:'ride',t:0,side:1,i:0,hd:0,tut:0,ph:0,pe:0};
 const plan=()=>PLAN[ai.i%PLAN.length];
 function next(){ai.i++;ai.st='ride';ai.t=0}
 function aiStep(dt){
-  ai.t+=dt;
+  ai.t+=dt;if(ai.hO===undefined)ai.hO=hOff;if(hOff!==ai.hO){ai.hd+=norm180(hOff-ai.hO);ai.hO=hOff}   // acompanha a troca pro switch
   if(P.mode==='crash'){ai.hd=0;IN.q.copy(boardQ(0,0,.04));ai.st='ride';ai.t=0;return}
-  if(P.mode==='air'){ai.wasAir=true;const pl=plan(),cut=ai.st==='cut';phoneOut(RS.B+(cut&&pl==='a180'&&P.airT>.12?60*ai.side:0),0,.04);if(cut&&pl==='indy'&&P.airT>.15&&P.v.y>-4)IN.grab='indy';if(cut&&pl==='a180'&&!ai.c180&&P.airT>.12){cap('Gire o celular rápido ~45° = 180');ai.c180=1}if(IN.grab&&!ai.ci){cap('Segure INDY = grab');ai.ci=1}return}
+  if(P.mode==='air'){ai.wasAir=true;const pl=plan(),cut=ai.st==='cut';phoneOut(RS.B+(cut&&pl==='a180'&&P.airT>.12?30*ai.side:0),0,.04);if(cut&&pl==='indy'&&P.airT>.15&&P.v.y>-4)IN.grab='indy';if(cut&&pl==='a180'&&!ai.c180&&P.airT>.12){cap('Torça o celular rápido = 180');ai.c180=1}if(IN.grab&&!ai.ci){cap('Segure INDY = grab');ai.ci=1}return}
   if(ai.wasAir){ai.wasAir=false;ai.hd=RS.B;if(P.airT>.3&&(ai.st==='cut'||ai.st==='ollie'))next()}
   const ox=P.p.x-BT.x,oz=P.p.z-BT.z,rel=ox*BT.rx+oz*BT.rz,D=-(ox*BT.fx+oz*BT.fz),vlat=P.v.x*BT.rx+P.v.z*BT.rz;
   let tgt=hOff,mag=.2;const s=ai.side,pl=plan();
@@ -832,7 +836,7 @@ setMode(MODE);
 if(CAP){
   window.__step=n=>{for(let i=0;i<n;i++)frame(1/30)};
   window.__title=(h,p)=>{$('tH').textContent=h||'';$('tP').textContent=p||'';$('title').classList.toggle('on',!!h)};
-  window.__state=()=>({D:-((P.p.x-BT.x)*BT.fx+(P.p.z-BT.z)*BT.fz),hd:RS.B,psi:BT.psi*R2D,sr:hOff,aihd:ai.hd,t,mode:P.mode,score,st:ai.st,i:ai.i,x:P.p.x,y:P.p.y,vy:P.v.y,sp:Math.hypot(P.v.x,P.v.z),s:BT.s,segs:0,trick:$('tName').textContent+' '+$('tPts').textContent});
+  window.__state=()=>({rst:RS.st,ry:RS.y,D:-((P.p.x-BT.x)*BT.fx+(P.p.z-BT.z)*BT.fz),hd:RS.B,psi:BT.psi*R2D,sr:hOff,aihd:ai.hd,t,mode:P.mode,score,st:ai.st,i:ai.i,x:P.p.x,y:P.p.y,vy:P.v.y,sp:Math.hypot(P.v.x,P.v.z),s:BT.s,segs:0,trick:$('tName').textContent+' '+$('tPts').textContent});
   frame(1/30);
 }else{let last=performance.now(),ema=1/60,slowT=0,ql=0;
   const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;
