@@ -85,6 +85,7 @@ kbd{background:#07202c14;border-radius:5px;padding:1px 6px;font:600 13px monospa
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.149.0/examples/jsm/"}}</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
 import * as THREE from 'three';
@@ -467,7 +468,7 @@ $('pauseBtn').onclick=()=>togglePause(true);$('pResume').onclick=()=>togglePause
 $('pBoat').onclick=()=>{setMode('boat');togglePause(false)};$('pCable').onclick=()=>{setMode('cable');togglePause(false)};$('pPhone').onclick=()=>{togglePause(false);showLobby(true)};
 function startPeer(){
   if(typeof Peer==='undefined'){setConn('Só teclado');warn('A biblioteca de conexão não carregou (sem internet?). Dá pra jogar no teclado.');return}
-  code=mkCode();$('codeBig').textContent=code;mqSub();
+  code=mkCode();$('codeBig').textContent=code;mqSub();sbSub();
   const url=new URL('controller.html?v='+Date.now().toString(36)+'#'+code,location.href).href;   // ?v= evita o celular usar uma versão velha do cache
   $('url').textContent=url;
   try{const q=qrcode(0,'M');q.addData(url);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:6,margin:0})}catch(e){$('qr').textContent='QR indisponível'}
@@ -499,10 +500,19 @@ function startMq(i=0){if(typeof mqtt==='undefined'||i>5)return;let ok=false;
   try{mq=mqtt.connect(BROKERS[i%BROKERS.length],{clientId:'wk3dh'+Math.random().toString(16).slice(2,10),connectTimeout:6000,reconnectPeriod:4000});
     mq.on('connect',()=>{ok=true;mqSub()});
     mq.on('message',(tp,b)=>{if(tp!==mqT||(conn&&conn.open))return;let d;try{d=JSON.parse(b.toString())}catch(e){return}
-      if(!viaMq){viaMq=true;setConn('Celular conectado (internet)')}onData(d)});
+      if(viaSb)return;if(!viaMq){viaMq=true}onData(d)});
   }catch(e){}
   setTimeout(()=>{if(!ok){try{mq.end(true)}catch(e){}startMq(i+1)}},8000)}
-function sendPh(o){if(conn&&conn.open){try{conn.send(o)}catch(e){}}else if(viaMq&&mq&&mq.connected){try{mq.publish('wk3d/'+code+'/down',JSON.stringify(o))}catch(e){}}}
+const SB_URL='https://snmavbbxrknntwhpynts.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubWF2YmJ4cmtubnR3aHB5bnRzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3OTI3OTksImV4cCI6MjEwOTM2ODc5OX0.p9mLi11ZHtm8pbgEmXqTu40NktFmoFyi7t1_FzVpapU';
+// plano B rápido: canal "broadcast" do Supabase Realtime (só repassa mensagens, não usa o banco)
+let sbc=null,sbCh=null,viaSb=false;
+function sbSub(){if(typeof supabase==='undefined'||!code)return;try{
+  if(!sbc)sbc=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(sbCh)try{sbc.removeChannel(sbCh)}catch(e){}
+  sbCh=sbc.channel('wk3d-'+code,{config:{broadcast:{self:false,ack:false}}});
+  sbCh.on('broadcast',{event:'up'},m=>{if(conn&&conn.open)return;if(!viaSb){viaSb=true;viaMq=false}onData(m.payload)}).subscribe();
+}catch(e){console.warn('supabase',e)}}
+function sendPh(o){if(conn&&conn.open){try{conn.send(o)}catch(e){}}else if(viaSb&&sbCh){try{sbCh.send({type:'broadcast',event:'down',payload:o})}catch(e){}}else if(viaMq&&mq&&mq.connected){try{mq.publish('wk3d/'+code+'/down',JSON.stringify(o))}catch(e){}}}
 function fx(k){sendPh({t:'fx',k})}
 if(DEMO){showLobby(false);$('status').style.display='none'}
 else{
@@ -1024,7 +1034,7 @@ function update(dt){
   if(P.mode==='air'){P.q0rel.slerp(lvl.copy(boardQ(RS.B,0,.04)),Math.min(1,dt*2.5));qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi-P.airYaw*D2R)).multiply(P.q0rel)}   // no ar a prancha fica como saiu e nivela devagar
   else qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi)).multiply(boardQ(RS.B,P.mode==='rail'?0:RS.e,RS.p*.5));
   P.q.slerp(qW,1-Math.exp(-dt*25));
-  if(P.mode!=='air'){swNow=Math.abs(norm180(RS.B))>90;if(swNow!==swSent&&((conn&&conn.open)||viaMq)){sendPh({t:'sw',v:swNow});swSent=swNow}}
+  if(P.mode!=='air'){swNow=Math.abs(norm180(RS.B))>90;if(swNow!==swSent&&((conn&&conn.open)||viaMq||viaSb)){sendPh({t:'sw',v:swNow});swSent=swNow}}
   const n_=6;for(let i=0;i<n_;i++)step(dt/n_);
   if(P.mode==='crash'){P.crash-=dt;if(P.crash<=0){const back=Math.sqrt(Math.max(1,ROPE*ROPE-(TOWH-1)*(TOWH-1)))-.4;P.mode='water';P.p.set(BT.x-BT.fx*back,0,BT.z-BT.fz*back);P.p.y=surf(P.p.x,P.p.z);P.v.set(BT.vx,0,BT.vz);P.q.copy(qW);RS.st='ride';RS.B=0;kb.hd=0;hOff=0}}
   if(P.mode==='water'&&comboT>0){comboT-=dt;if(comboT<=0)combo=0}

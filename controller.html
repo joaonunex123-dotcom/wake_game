@@ -72,6 +72,7 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
 <script>window.onerror=(m,u,l)=>{const d=document.createElement("div");d.style.cssText="position:fixed;left:8px;right:8px;top:8px;z-index:99;background:#b00;color:#fff;font:13px monospace;padding:6px 10px;border-radius:8px";d.textContent="Erro: "+m+" (linha "+l+")";document.body&&document.body.appendChild(d)}</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -102,7 +103,7 @@ addEventListener('devicemotion',e=>{
 function doPop(now){lastJ=now||performance.now();pops++;$('flash').style.opacity=.5;setTimeout(()=>$('flash').style.opacity=0,90)}
 const grabNow=()=>curZ;
 function tick(){
-  tk++;if((conn&&conn.open)||(useMq&&tk%2===0)){const q=boardQ();sendUp({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:grabNow()})}
+  tk++;if((conn&&conn.open)||((useSb||useMq)&&tk%2===0)){const q=boardQ();sendUp({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:grabNow()})}
 }
 setInterval(tick,16);
 
@@ -124,18 +125,29 @@ const up=e=>{ptrs.delete(e.pointerId);refreshZ()};addEventListener('pointerup',u
 
 // conexão: tenta direto (WebRTC); se em 5 s não abrir, usa o servidor MQTT público (plano B)
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];let mq=null,useMq=false,tk=0,mqTried=0;
-function sendUp(o){if(conn&&conn.open){try{conn.send(o)}catch(x){}}else if(useMq&&mq&&mq.connected){try{mq.publish('wk3d/'+CODE+'/up',JSON.stringify(o))}catch(x){}}}
+const SB_URL='https://snmavbbxrknntwhpynts.supabase.co',SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubWF2YmJ4cmtubnR3aHB5bnRzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM3OTI3OTksImV4cCI6MjEwOTM2ODc5OX0.p9mLi11ZHtm8pbgEmXqTu40NktFmoFyi7t1_FzVpapU';
+let sbc=null,sbCh=null,sbOk=false,useSb=false;
+function startSb(){if(typeof supabase==='undefined')return;try{
+  sbc=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false}});
+  sbCh=sbc.channel('wk3d-'+CODE,{config:{broadcast:{self:false,ack:false}}});
+  sbCh.on('broadcast',{event:'down'},m=>{if(conn&&conn.open)return;onDown(m.payload)}).subscribe(s=>{if(s==='SUBSCRIBED'){sbOk=true;if(performance.now()-t0c>5000)goRelay()}});
+}catch(x){console.warn(x)}}
+function goRelay(){if((conn&&conn.open)||useSb)return;
+  if(sbOk){useSb=true;useMq=false;st('Conectado (internet) · '+CODE);for(let i=0;i<3;i++)setTimeout(()=>sendUp({t:'hello'}),i*200);setTimeout(calibrate,400);return}
+  if(performance.now()-t0c<9000){setTimeout(goRelay,800);return}
+  goMq()}
+function sendUp(o){if(conn&&conn.open){try{conn.send(o)}catch(x){}}else if(useSb&&sbCh){try{sbCh.send({type:'broadcast',event:'up',payload:o})}catch(x){}}else if(useMq&&mq&&mq.connected){try{mq.publish('wk3d/'+CODE+'/up',JSON.stringify(o))}catch(x){}}}
 function onDown(d){if(d&&d.t==='sw'){setSw(!!d.v);return}if(!d||d.t!=='fx')return;buzz(d.k);if(d.k==='air')setAir(true);else if(d.k==='land'||d.k==='crash'||d.k==='rail')setAir(false)}
 let CODE='',t0c=0;
-function goMq(){if(useMq||(conn&&conn.open)||!mq||!mq.connected)return;useMq=true;st('Conectado (internet) · '+CODE);for(let i=0;i<3;i++)setTimeout(()=>sendUp({t:'hello'}),i*200);setTimeout(calibrate,400)}
+function goMq(){if(useMq||useSb||(conn&&conn.open)||!mq||!mq.connected)return;useMq=true;st('Conectado (internet) · '+CODE);for(let i=0;i<3;i++)setTimeout(()=>sendUp({t:'hello'}),i*200);setTimeout(calibrate,400)}
 function startMq(){if(typeof mqtt==='undefined'||mqTried>5)return;const i=mqTried++;let ok=false;
   try{mq=mqtt.connect(BROKERS[i%BROKERS.length],{clientId:'wk3dc'+Math.random().toString(16).slice(2,10),connectTimeout:6000,reconnectPeriod:4000});
-    mq.on('connect',()=>{ok=true;mq.subscribe('wk3d/'+CODE+'/down');if(performance.now()-t0c>5000)goMq()});
+    mq.on('connect',()=>{ok=true;mq.subscribe('wk3d/'+CODE+'/down')});
     mq.on('message',(tp,b)=>{if(conn&&conn.open)return;try{onDown(JSON.parse(b.toString()))}catch(x){}});
   }catch(x){}
   setTimeout(()=>{if(!ok){try{mq.end(true)}catch(x){}startMq()}},8000)}
 function connect(code){
-  CODE=code;t0c=performance.now();startMq();setTimeout(goMq,5000);
+  CODE=code;t0c=performance.now();startSb();startMq();setTimeout(goRelay,5000);
   if(typeof Peer==='undefined'){st('Conectando pela internet…');return}
   st('Falando com o servidor…');
   peer=new Peer(PREFIX+code+'-c'+Math.random().toString(36).slice(2,8),{config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:global.stun.twilio.com:3478'}]}});
