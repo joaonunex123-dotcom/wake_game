@@ -84,6 +84,7 @@ kbd{background:#07202c14;border-radius:5px;padding:1px 6px;font:600 13px monospa
 <script>window.onerror=(m,u,l)=>{const d=document.createElement("div");d.style.cssText="position:fixed;left:8px;bottom:8px;z-index:99;background:#b00;color:#fff;font:13px monospace;padding:6px 10px;border-radius:8px;max-width:90vw";d.textContent="Erro: "+m+" (linha "+l+")";document.body&&document.body.appendChild(d)};addEventListener("unhandledrejection",e=>window.onerror(String(e.reason),"",0))</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.149.0/examples/jsm/"}}</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
 import * as THREE from 'three';
@@ -466,11 +467,11 @@ $('pauseBtn').onclick=()=>togglePause(true);$('pResume').onclick=()=>togglePause
 $('pBoat').onclick=()=>{setMode('boat');togglePause(false)};$('pCable').onclick=()=>{setMode('cable');togglePause(false)};$('pPhone').onclick=()=>{togglePause(false);showLobby(true)};
 function startPeer(){
   if(typeof Peer==='undefined'){setConn('Só teclado');warn('A biblioteca de conexão não carregou (sem internet?). Dá pra jogar no teclado.');return}
-  code=mkCode();$('codeBig').textContent=code;
+  code=mkCode();$('codeBig').textContent=code;mqSub();
   const url=new URL('controller.html?v='+Date.now().toString(36)+'#'+code,location.href).href;   // ?v= evita o celular usar uma versão velha do cache
   $('url').textContent=url;
   try{const q=qrcode(0,'M');q.addData(url);q.make();$('qr').innerHTML=q.createSvgTag({cellSize:6,margin:0})}catch(e){$('qr').textContent='QR indisponível'}
-  peer=new Peer(PREFIX+code);
+  peer=new Peer(PREFIX+code,{config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:global.stun.twilio.com:3478'}]}});
   peer.on('open',()=>setConn('Aguardando celular · '+code));
   peer.on('connection',c=>{
     if(conn)try{conn.close()}catch(e){}
@@ -491,12 +492,23 @@ function onData(d){
   ph.last=t;ph.q=d.q.map(Number);ph.g=GZ[d.g]?d.g:'';
   const p=+d.p||0;if(ph.p!==null&&p>ph.p)doPop();ph.p=p;
 }
-function fx(k){if(conn&&conn.open)try{conn.send({t:'fx',k})}catch(e){}}
+// plano B: se o WebRTC (celular↔PC direto) não abrir, os dados passam por um servidor MQTT público
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];let mq=null,mqT='',viaMq=false;
+function mqSub(){if(mq&&mq.connected&&code){if(mqT&&mqT!=='wk3d/'+code+'/up')try{mq.unsubscribe(mqT)}catch(e){}mqT='wk3d/'+code+'/up';mq.subscribe(mqT)}}
+function startMq(i=0){if(typeof mqtt==='undefined'||i>5)return;let ok=false;
+  try{mq=mqtt.connect(BROKERS[i%BROKERS.length],{clientId:'wk3dh'+Math.random().toString(16).slice(2,10),connectTimeout:6000,reconnectPeriod:4000});
+    mq.on('connect',()=>{ok=true;mqSub()});
+    mq.on('message',(tp,b)=>{if(tp!==mqT||(conn&&conn.open))return;let d;try{d=JSON.parse(b.toString())}catch(e){return}
+      if(!viaMq){viaMq=true;setConn('Celular conectado (internet)')}onData(d)});
+  }catch(e){}
+  setTimeout(()=>{if(!ok){try{mq.end(true)}catch(e){}startMq(i+1)}},8000)}
+function sendPh(o){if(conn&&conn.open){try{conn.send(o)}catch(e){}}else if(viaMq&&mq&&mq.connected){try{mq.publish('wk3d/'+code+'/down',JSON.stringify(o))}catch(e){}}}
+function fx(k){sendPh({t:'fx',k})}
 if(DEMO){showLobby(false);$('status').style.display='none'}
 else{
   if(location.protocol==='file:'||/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname))warn('Aberto via localhost/arquivo: o celular não alcança esse endereço. Publique a pasta em HTTPS — veja o README.');
   else if(location.protocol!=='https:')warn('Sem HTTPS o celular bloqueia os sensores. Use um endereço https://');
-  startPeer();
+  startPeer();startMq();
 }
 
 /* ================= modelos ================= */
@@ -1012,7 +1024,7 @@ function update(dt){
   if(P.mode==='air'){P.q0rel.slerp(lvl.copy(boardQ(RS.B,0,.04)),Math.min(1,dt*2.5));qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi-P.airYaw*D2R)).multiply(P.q0rel)}   // no ar a prancha fica como saiu e nivela devagar
   else qW.copy(qYaw.setFromAxisAngle(Y,-BT.psi)).multiply(boardQ(RS.B,P.mode==='rail'?0:RS.e,RS.p*.5));
   P.q.slerp(qW,1-Math.exp(-dt*25));
-  if(P.mode!=='air'){swNow=Math.abs(norm180(RS.B))>90;if(swNow!==swSent&&conn&&conn.open){try{conn.send({t:'sw',v:swNow})}catch(e){}swSent=swNow}}
+  if(P.mode!=='air'){swNow=Math.abs(norm180(RS.B))>90;if(swNow!==swSent&&((conn&&conn.open)||viaMq)){sendPh({t:'sw',v:swNow});swSent=swNow}}
   const n_=6;for(let i=0;i<n_;i++)step(dt/n_);
   if(P.mode==='crash'){P.crash-=dt;if(P.crash<=0){const back=Math.sqrt(Math.max(1,ROPE*ROPE-(TOWH-1)*(TOWH-1)))-.4;P.mode='water';P.p.set(BT.x-BT.fx*back,0,BT.z-BT.fz*back);P.p.y=surf(P.p.x,P.p.z);P.v.set(BT.vx,0,BT.vz);P.q.copy(qW);RS.st='ride';RS.B=0;kb.hd=0;hOff=0}}
   if(P.mode==='water'&&comboT>0){comboT-=dt;if(comboT<=0)combo=0}

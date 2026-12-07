@@ -71,6 +71,7 @@ svg{position:absolute;inset:0 0 26px;width:100%;height:calc(100% - 26px);overflo
 <div id="flash"></div>
 <script>window.onerror=(m,u,l)=>{const d=document.createElement("div");d.style.cssText="position:fixed;left:8px;right:8px;top:8px;z-index:99;background:#b00;color:#fff;font:13px monospace;padding:6px 10px;border-radius:8px";d.textContent="Erro: "+m+" (linha "+l+")";document.body&&document.body.appendChild(d)}</script>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.17.0/dist/mqtt.min.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -101,7 +102,7 @@ addEventListener('devicemotion',e=>{
 function doPop(now){lastJ=now||performance.now();pops++;$('flash').style.opacity=.5;setTimeout(()=>$('flash').style.opacity=0,90)}
 const grabNow=()=>curZ;
 function tick(){
-  if(conn&&conn.open){const q=boardQ();try{conn.send({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:grabNow()})}catch(x){}}
+  tk++;if((conn&&conn.open)||(useMq&&tk%2===0)){const q=boardQ();sendUp({t:'in',q:q.map(v=>+v.toFixed(4)),p:pops,g:grabNow()})}
 }
 setInterval(tick,16);
 
@@ -110,7 +111,7 @@ function setSw(v){$('lSw').textContent=v?'SWITCH':'';const L=v?['MELON','STALE',
 function setAir(v){air=v;$('mode').textContent=v?'No ar: segure INDY · torça rápido = 180':'Puxão pra cima = pop · aponte 55° = slide · 95° = surface 180';}
 function buzz(k){if(navigator.vibrate)navigator.vibrate(k==='crash'?[140,60,140]:k==='land'?35:k==='rail'?20:12)}
 $('cal').onclick=calibrate;
-$('pz').onclick=()=>{if(conn&&conn.open)try{conn.send({t:'pause'})}catch(x){}};
+$('pz').onclick=()=>sendUp({t:'pause'});
 
 // toques: qualquer toque = pop; dedo parado numa zona no ar = grab
 // grabs: toque e segure numa parte da prancha (bico, rabeta, bordas frente/trás); arrastar troca a zona
@@ -121,17 +122,31 @@ bd.addEventListener('pointerdown',e=>{e.preventDefault();ptrs.set(e.pointerId,zo
 addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId)){ptrs.set(e.pointerId,zoneAt(e.clientX,e.clientY));refreshZ()}});
 const up=e=>{ptrs.delete(e.pointerId);refreshZ()};addEventListener('pointerup',up);addEventListener('pointercancel',up);
 
+// conexão: tenta direto (WebRTC); se em 5 s não abrir, usa o servidor MQTT público (plano B)
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];let mq=null,useMq=false,tk=0,mqTried=0;
+function sendUp(o){if(conn&&conn.open){try{conn.send(o)}catch(x){}}else if(useMq&&mq&&mq.connected){try{mq.publish('wk3d/'+CODE+'/up',JSON.stringify(o))}catch(x){}}}
+function onDown(d){if(d&&d.t==='sw'){setSw(!!d.v);return}if(!d||d.t!=='fx')return;buzz(d.k);if(d.k==='air')setAir(true);else if(d.k==='land'||d.k==='crash'||d.k==='rail')setAir(false)}
+let CODE='',t0c=0;
+function goMq(){if(useMq||(conn&&conn.open)||!mq||!mq.connected)return;useMq=true;st('Conectado (internet) · '+CODE);for(let i=0;i<3;i++)setTimeout(()=>sendUp({t:'hello'}),i*200);setTimeout(calibrate,400)}
+function startMq(){if(typeof mqtt==='undefined'||mqTried>5)return;const i=mqTried++;let ok=false;
+  try{mq=mqtt.connect(BROKERS[i%BROKERS.length],{clientId:'wk3dc'+Math.random().toString(16).slice(2,10),connectTimeout:6000,reconnectPeriod:4000});
+    mq.on('connect',()=>{ok=true;mq.subscribe('wk3d/'+CODE+'/down');if(performance.now()-t0c>5000)goMq()});
+    mq.on('message',(tp,b)=>{if(conn&&conn.open)return;try{onDown(JSON.parse(b.toString()))}catch(x){}});
+  }catch(x){}
+  setTimeout(()=>{if(!ok){try{mq.end(true)}catch(x){}startMq()}},8000)}
 function connect(code){
-  if(typeof Peer==='undefined'){st('Conexão não carregou (sem internet?)',true);return}
-  st('Conectando…');
-  peer=new Peer();
+  CODE=code;t0c=performance.now();startMq();setTimeout(goMq,5000);
+  if(typeof Peer==='undefined'){st('Conectando pela internet…');return}
+  st('Falando com o servidor…');
+  peer=new Peer(PREFIX+code+'-c'+Math.random().toString(36).slice(2,8),{config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},{urls:'stun:global.stun.twilio.com:3478'}]}});
   peer.on('open',()=>{
+    if(!useMq)st('Procurando o PC…');
     conn=peer.connect(PREFIX+code,{reliable:false,serialization:'json'});
-    conn.on('open',()=>{st('Conectado · '+code);for(let i=0;i<3;i++)setTimeout(()=>{try{conn.send({t:'hello'})}catch(x){}},i*150);setTimeout(calibrate,400)});
-    conn.on('data',d=>{if(d&&d.t==='sw'){setSw(!!d.v);return}if(!d||d.t!=='fx')return;buzz(d.k);if(d.k==='air')setAir(true);else if(d.k==='land'||d.k==='crash'||d.k==='rail')setAir(false)});
-    conn.on('close',()=>st('Desconectado — recarregue',true));
+    conn.on('open',()=>{st('Conectado · '+code);for(let i=0;i<3;i++)setTimeout(()=>{try{conn.send({t:'hello'})}catch(x){}},i*150);if(!useMq)setTimeout(calibrate,400)});
+    conn.on('data',onDown);
+    conn.on('close',()=>{if(!useMq)st('Desconectado — recarregue',true)});
   });
-  peer.on('error',e=>st(e.type==='peer-unavailable'?'Código não encontrado. Confira no PC.':'Erro: '+e.type,true));
+  peer.on('error',e=>{if(e.type==='peer-unavailable'&&!useMq)st('Código não encontrado. Confira no PC.',true)});
 }
 
 $('go').onclick=async()=>{
